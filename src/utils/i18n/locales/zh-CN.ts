@@ -220,7 +220,7 @@ export const zhCN = {
 	'bills.locationUnsupported': '浏览器不支持定位',
 	'bills.locationFailed': '定位失败：{message}',
 	'bills.fetchFailed': '获取账单失败',
-	'bills.requiredFields': '请填写必需信息',
+	'bills.requiredFields': "请填写正金额、付款人和分摊人。个人消费请选择本人。",
 	'bills.createFailed': '创建账单失败',
 	'bills.updateFailed': '更新账单失败',
 	'bills.unknownError': '未知错误',
@@ -612,6 +612,12 @@ export const zhCN = {
 	'currency.search': "搜索币种代码或名称",
 	'currency.mine': "常用币种 · 同步到账号",
 	'currency.failed': "币种同步失败，请重试",
+	'bills.void': "作废账单",
+	'bills.restore': "恢复账单",
+	'bills.conflict': "账本已变化，请刷新核对。已核销账单请先撤销结清。",
+	'bills.recorded': "记录时汇率",
+	'bills.manual': "手动指定兑人民币汇率（可选）",
+	'bills.partialReview': "请核对部分偿还的剩余金额后，改为未偿还或已结清。",
 } as const;
 
 export type ZhCNMessages = typeof zhCN;

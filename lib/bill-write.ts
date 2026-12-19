@@ -71,6 +71,10 @@ export async function writeBill(request: Request, id?: string) {
 
 		const voiding = request.method === 'DELETE';
 		const data = voiding ? null : fields({ ...previous, ...body }, trip.recordBillLocation);
+		if (data && previous && previous.userId !== userId) {
+			data.latitude = previous.latitude;
+			data.longitude = previous.longitude;
+		}
 		const shares = data ? normalizeShares(data.amount,
 			body.owedShares ?? (body.owedFriendIds === undefined ? previous?.owedFriends : undefined), body.owedFriendIds) : [];
 		let recordedRate: RecordedRate | undefined;

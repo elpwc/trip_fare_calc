@@ -1,7 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { getUserId } from '@/src/lib/jwt';
-import { getTripAccess } from '@/lib/trip-access';
+import { fetchTripWithDetails, formatTripResponse, getTripAccess } from '@/lib/trip-access';
+
+export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const userId = await getUserId(request);
+  if (!userId) return new Response(null, { status: 401 });
+  const { id } = await params;
+  if (!await getTripAccess(userId, id)) return new Response(null, { status: 404 });
+  const trip = await fetchTripWithDetails(id);
+  return trip ? NextResponse.json(formatTripResponse(trip, userId)) : new Response(null, { status: 404 });
+}
 
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {

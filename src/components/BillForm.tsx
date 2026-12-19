@@ -1,7 +1,7 @@
 'use client';
 
 import { sessionFetch } from '@/src/utils/session-fetch';
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Modal } from '@/src/components/Modal';
 import AppShell from '@/src/components/layout/AppShell';
@@ -11,18 +11,13 @@ import PageLoadingSkeleton from '@/src/components/PageLoadingSkeleton';
 import { getAuthHeaders } from '@/src/utils/auth';
 import { apiPath } from '@/src/config/paths';
 import CurrencyPicker, { loadCurrencies, type CurrencyOptions } from '@/src/components/CurrencyPicker';
-import { Member } from '@/src/types';
+import { Member, RecordedRate } from '@/src/types';
 import { usePreferences } from '@/src/utils/preferences-provider';
 import type { MessageKey } from '@/src/utils/i18n/messages';
-import { isSharesBalanced, recalculateAaShares, resetAllToAa, roundMoney, sharesTotal, type OwedShareInput } from '@/src/utils/bill-split';
+import { storedShares, validMoney, isSharesBalanced, recalculateAaShares, resetAllToAa, roundMoney, sharesTotal, type OwedShareInput } from '@/src/utils/bill-split';
 
 type Friend = Member;
 
-type LoadedBillOwed = {
-	friendId: string;
-	shareAmount?: number;
-	isCustomShare?: boolean;
-};
 
 
 const CATEGORIES: { key: string; tone: string; i18nKey: MessageKey }[] = [
@@ -110,7 +105,14 @@ function NewBillPageContent({ billId }: { billId?: string } = {}) {
 	const [latitude, setLatitude] = useState<number | null>(null);
 	const [longitude, setLongitude] = useState<number | null>(null);
 	const [locationError, setLocationError] = useState<string | null>(null);
-	const [tripRecordBillLocation, setTripRecordBillLocation] = useState(true);
+	const [tripRecordBillLocation, setTripRecordBillLocation] = useState(false);
+	const [version, setVersion] = useState(0);
+	const [voided, setVoided] = useState(false);
+	const [recordedRate, setRecordedRate] = useState<RecordedRate | null>(null);
+	const [manualRate, setManualRate] = useState('');
+	const [saving, setSaving] = useState(false);
+	const requestId = useRef('');
+	const pending = useRef(false);
 	const [recordThisBillLocation, setRecordThisBillLocation] = useState(true);
 
 	const [tripMembers, setTripMembers] = useState<Friend[]>([]);
@@ -139,23 +141,7 @@ function NewBillPageContent({ billId }: { billId?: string } = {}) {
 		);
 	};
 
-	useEffect(() => {
-		if (!tripId) return;
-		setEffectiveTripId(tripId);
-		fetchTripsAndFriends();
-	}, [tripId]);
-
-	useEffect(() => {
-		if (billId || !tripRecordBillLocation || !recordThisBillLocation) return;
-		acquireLocation();
-	}, [billId, tripRecordBillLocation, recordThisBillLocation, tripId]);
-
-	useEffect(() => {
-		if (!billId) return;
-		fetchBill();
-	}, [billId]);
-
-	const fetchBill = async () => {
+	async function fetchBill() {
 		try {
 			const response = await sessionFetch(apiPath(`/api/bills/${billId}`), {
 				headers: getAuthHeaders(),
@@ -169,26 +155,19 @@ function NewBillPageContent({ billId }: { billId?: string } = {}) {
 			}
 
 			const data = await response.json();
+			setVersion(data.version);
+			setVoided(data.isDeleted);
+			setRecordedRate(data.recordedRate);
 			setAmount(String(data.amount ?? ''));
 			setCurrency(data.currency || 'CNY');
 			setPaymentMethod(data.paymentMethod || '现金');
 			setCategory(data.category || '吃饭');
 			setBillName(data.name || '');
 			setPayerId(data.payerId || '');
-			const loadedShares = (data.owedFriends || []).map((owed: LoadedBillOwed) => ({
-				friendId: owed.friendId,
-				shareAmount: roundMoney(Number(owed.shareAmount ?? 0)),
-				isCustomShare: Boolean(owed.isCustomShare),
-			}));
-			if (loadedShares.length > 0 && loadedShares.every((entry: any) => entry.shareAmount <= 0)) {
-				setOwedShares(
-					resetAllToAa(
-						Number(data.amount ?? 0),
-						loadedShares.map((entry: any) => entry.friendId),
-					),
-				);
-			} else {
-				setOwedShares(loadedShares);
+			try {
+				setOwedShares(storedShares(data));
+			} catch {
+				setOwedShares(data.owedFriends ?? []);
 			}
 			setDescription(data.description || '');
 			setStatus(data.status || 'UNRETURNED');
@@ -209,34 +188,28 @@ function NewBillPageContent({ billId }: { billId?: string } = {}) {
 		}
 	};
 
-	const fetchTripsAndFriends = async () => {
+	async function fetchTripsAndFriends() {
 		try {
-			const response = await sessionFetch(apiPath('/api/trips'), {
-				headers: getAuthHeaders(),
-			});
-			if (response.ok) {
-				const trips = await response.json();
-				const currentTrip = trips.find((t: { id: string; recordBillLocation?: boolean }) => t.id === tripId);
-				if (currentTrip) {
-					setTripMembers(currentTrip.members || []);
-					const allowsLocation = currentTrip.recordBillLocation !== false;
-					setTripRecordBillLocation(allowsLocation);
-					if (!allowsLocation) {
-						setRecordThisBillLocation(false);
-						setLatitude(null);
-						setLongitude(null);
-						setLocationError(null);
-					}
-				}
-			}
-		} catch (error) {
-			console.error('Failed to fetch trips:', error);
+			const response = await sessionFetch(apiPath('/api/trips/' + tripId), { headers: getAuthHeaders() });
+			if (!response.ok) throw new Error();
+			const current = await response.json();
+			setTripMembers(current.members);
+			setTripRecordBillLocation(current.recordBillLocation);
+			setRecordThisBillLocation(current.recordBillLocation);
+			if (current.recordBillLocation) acquireLocation();
+		} catch {
+			setErrorMessage(t('settle.fetchTripFailed'));
 		} finally {
 			if (!billId) {
 				setIsLoaded(true);
 			}
 		}
 	};
+
+	useEffect(() => {
+		if (billId) void fetchBill();
+		else if (tripId) void fetchTripsAndFriends();
+	}, [billId, tripId]);
 
 	const billTotal = roundMoney(Number(amount) || 0);
 	const assignedTotal = sharesTotal(owedShares);
@@ -260,12 +233,9 @@ function NewBillPageContent({ billId }: { billId?: string } = {}) {
 	const handleSelectAllFriends = () => {
 		clearShareDrafts();
 		const friendIds = tripMembers.map((friend) => friend.id);
-		if (amountIsManual) {
-			setOwedShares(resetAllToAa(billTotal, friendIds));
-			return;
-		}
-		setOwedShares(friendIds.map((friendId) => ({ friendId, shareAmount: 0, isCustomShare: false })));
-		setAmount('');
+		const next = friendIds.map(friendId => owedShares.find(item => item.friendId === friendId)
+			?? { friendId, shareAmount: 0, isCustomShare: false });
+		setOwedShares(amountIsManual ? recalculateAaShares(billTotal, next) : next);
 	};
 
 	const handleResetAa = () => {
@@ -348,7 +318,7 @@ function NewBillPageContent({ billId }: { billId?: string } = {}) {
 
 	const handleCreateBill = async () => {
 		const selectedTripId = effectiveTripId || tripId;
-		if (!selectedTripId || !amount || !payerId) {
+		if (!selectedTripId || !amount || !payerId || !currency || !validMoney(Number(amount)) || Number(amount) <= 0 || !owedShares.length || status === 'PARTIALLY_RETURNED') {
 			alert(t('bills.requiredFields'));
 			return;
 		}
@@ -358,9 +328,15 @@ function NewBillPageContent({ billId }: { billId?: string } = {}) {
 			return;
 		}
 
+		if (pending.current) return;
+		pending.current = true;
+		setSaving(true);
 		try {
+			requestId.current ||= crypto.randomUUID();
 			const finalDescription = description.trim() || category;
 			const requestBody = {
+				version, requestId: requestId.current, restore: voided,
+				manualRate: manualRate && currency !== 'CNY' ? Number(manualRate) : undefined,
 				tripId: selectedTripId,
 				payerId,
 				amount: Number(amount),
@@ -390,15 +366,38 @@ function NewBillPageContent({ billId }: { billId?: string } = {}) {
 				router.push(`/?tripId=${selectedTripId}`);
 			} else {
 				const errorData = await response.json();
+				if (response.status === 409) return alert(t('bills.conflict'));
+				if (response.status === 422) return alert(t('settle.ratesFailed') + ' · ' + t('bills.manual'));
 				const failMsg = billId ? t('bills.updateFailed') : t('bills.createFailed');
 				alert(`${failMsg}: ${errorData.error || t('bills.unknownError')}`);
 			}
 		} catch (error) {
 			console.error('Failed to submit bill:', error);
 			alert(billId ? t('bills.updateFailed') : t('bills.createFailed'));
+		} finally {
+			pending.current = false;
+			setSaving(false);
 		}
 	};
 
+	const voidBill = async () => {
+		if (saving || !confirm(t('bills.void') + ' · ' + currency + ' ' + amount + '?')) return;
+		setSaving(true);
+		try {
+			const response = await sessionFetch(apiPath('/api/bills/' + billId), {
+				method: 'DELETE', headers: { ...getAuthHeaders(), 'Content-Type': 'application/json' },
+				body: JSON.stringify({ version }),
+			});
+			if (!response.ok) return alert(t('bills.conflict'));
+			window.location.reload();
+		} catch {
+			alert(t('bills.updateFailed'));
+		} finally {
+			setSaving(false);
+		}
+	};
+
+	if (!billId && !tripId) return <AppShell><button onClick={() => router.push('/')}>{t('settle.fetchTripFailed')} · {t('common.back')}</button></AppShell>;
 	if (!isLoaded) {
 		return (
 			<AppShell tight>
@@ -419,6 +418,7 @@ function NewBillPageContent({ billId }: { billId?: string } = {}) {
 		return (
 			<AppShell tight>
 				<div className="app-empty mt-8 text-app-danger">{errorMessage}</div>
+				<button onClick={() => router.push('/')}>{t('common.back')}</button> · <button onClick={() => window.location.reload()}>{t('account.retry')}</button>
 			</AppShell>
 		);
 	}
@@ -436,7 +436,7 @@ function NewBillPageContent({ billId }: { billId?: string } = {}) {
 			<div className="space-y-2">
 				<div className="app-panel flex overflow-hidden">
 					<input
-						type="number"
+						type="number" min="0.01" step="0.01"
 						value={amount}
 						onChange={(e) => handleAmountChange(e.target.value)}
 						placeholder={t('bills.amount')}
@@ -450,6 +450,16 @@ function NewBillPageContent({ billId }: { billId?: string } = {}) {
 						<span className="app-currency-btn-code">{currency}</span>
 					</button>
 				</div>
+				{status === 'PARTIALLY_RETURNED' && <p role="alert">{t('bills.partialReview')}</p>}
+				{currency && currency !== 'CNY' && <details className="text-sm" key={currency}>
+					<summary className="cursor-pointer py-2">{t('bills.recorded')} · {recordedRate?.rates[currency]
+						? '1 ' + currency + ' = ' + Number((1 / recordedRate.rates[currency]).toPrecision(7)) + ' CNY · ' + recordedRate.dates[currency]
+						: 'Auto / ' + t('bills.manual')}</summary>
+					<label>{t('bills.manual')} · 1 {currency} =
+						<input className="settings-input" type="number" min="0" step="any" value={manualRate}
+							onChange={event => setManualRate(event.target.value)} /> CNY
+					</label>
+				</details>}
 				{!amountIsManual ? <p className="settings-mono px-1 text-[10px] text-[#2a9d8f] dark:text-[#5fd3c4]">{t('bills.amountAutoSum')}</p> : null}
 
 				<div className="app-panel overflow-hidden p-1">
@@ -619,12 +629,13 @@ function NewBillPageContent({ billId }: { billId?: string } = {}) {
 					)}
 				</div>
 
+				{billId && !voided && <button type="button" disabled={saving} className="p-3 text-app-danger" onClick={voidBill}>{t('bills.void')}</button>}
 				<div className="flex gap-2 pt-1">
 					<button type="button" onClick={() => router.back()} className="settings-btn-ghost flex-1 py-3 text-sm">
 						{t('common.cancel')}
 					</button>
-					<button type="button" onClick={handleCreateBill} className="settings-btn-primary flex-1 py-3 text-sm">
-						{billId ? t('common.save') : t('common.create')}
+					<button type="button" disabled={saving || !currency} onClick={handleCreateBill} className="settings-btn-primary flex-1 py-3 text-sm">
+						{voided ? t('bills.restore') : billId ? t('common.save') : t('common.create')}
 					</button>
 				</div>
 			</div>
@@ -656,10 +667,10 @@ function NewBillPageContent({ billId }: { billId?: string } = {}) {
 
 			{isCurrencyModalOpen && options && (
 				<CurrencyPicker current={currency} options={options} onClose={() => setIsCurrencyModalOpen(false)}
-					onSelect={code => { setCurrency(code); setIsCurrencyModalOpen(false); }}
+					onSelect={code => { setManualRate(''); setCurrency(code); setIsCurrencyModalOpen(false); }}
 					onUpdate={next => {
 						setOptions(next);
-						if (!billId && !next.selected.includes(currency)) setCurrency(next.selected[0]);
+						if (!billId && !next.selected.includes(currency)) { setManualRate(''); setCurrency(next.selected[0]); }
 					}} />
 			)}
 		</AppShell>
