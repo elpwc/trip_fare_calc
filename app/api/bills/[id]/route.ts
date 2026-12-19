@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { getUserId } from '@/src/lib/jwt';
 import { getTripAccess, formatTripMemberForViewer } from '@/lib/trip-access';
+import type { Settlement } from '@/src/types';
 import { writeBill } from '@/lib/bill-write';
 
 async function canAccessBill(userId: string, billId: string) {
@@ -50,6 +51,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 
     return NextResponse.json({
       ...bill,
+      locked: (bill.trip?.settlements as Settlement[] | null)?.some(batch => batch.billIds.includes(id)) ?? false,
       latitude: bill.userId === userId ? bill.latitude : null,
       longitude: bill.userId === userId ? bill.longitude : null,
       createdById: bill.userId,

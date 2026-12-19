@@ -627,4 +627,5 @@ export const ja = {
 	'ledger.legacy': "旧版の精算は未反映です。二重払い防止のため確認してください。",
 	'ledger.chartUnavailable': "過去のレートが不足しているためグラフを表示できません。",
 	'home.memberError': "参加者と関連する明細を確認してください。",
+	'bills.locked': "精算に含まれています。編集するには精算画面で送金を取り消してください。",
 } as const;

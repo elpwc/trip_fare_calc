@@ -1,3 +1,4 @@
+import type { Settlement } from '@/src/types';
 import prisma from '@/lib/prisma';
 import { formatPrismaDateOnly } from '@/src/utils/date';
 import { Prisma } from '@prisma/client';
@@ -216,7 +217,6 @@ export async function fetchTripList(userId: string) {
     prisma.trip.findMany({
       where: { isDeleted: false, OR: [{ userId }, { access: { some: { userId } } }] },
       orderBy: { createdAt: 'desc' },
-      omit: { settlements: true },
       include: {
         ...tripInclude,
         bills: {
@@ -227,10 +227,13 @@ export async function fetchTripList(userId: string) {
     }),
     fetchOwnerCoeditHistory(userId),
   ]);
-  return trips.map(trip => formatTripResponse({
-    ...trip, settlements: null, ownerCoeditHistory: history,
-    bills: trip.bills.map(bill => ({ ...bill, recordedRate: null })),
-  }, userId));
+  return trips.map(trip => ({
+    ...formatTripResponse({
+      ...trip, ownerCoeditHistory: history,
+      bills: trip.bills.map(bill => ({ ...bill, recordedRate: null })),
+    }, userId),
+    settlements: [],
+  }));
 }
 
 export async function fetchTripWithDetails(tripId: string) {
@@ -270,6 +273,8 @@ export function formatTripResponse(
   trip: NonNullable<Awaited<ReturnType<typeof fetchTripWithDetails>>>,
   viewerUserId: string,
 ) {
+  const batches = (trip.settlements ?? []) as Settlement[];
+  const closed = new Set(batches.filter(batch => batch.complete).flatMap(batch => batch.billIds));
   return {
     id: trip.id,
     revision: trip.revision,
@@ -297,7 +302,7 @@ export function formatTripResponse(
       })),
       name: bill.name,
       category: bill.category,
-      status: bill.status,
+      status: closed.has(bill.id) ? 'SETTLED' : bill.status,
       paymentMethod: bill.paymentMethod,
       description: bill.description,
       createdAt: bill.createdAt,

@@ -627,6 +627,7 @@ export const zhCN = {
 	'ledger.legacy': "本设备有旧版结清记录，无法可靠匹配账号与原账单，未自动抵扣。请与旅伴核对，勿重复付款。",
 	'ledger.chartUnavailable': "部分历史账单缺少汇率，暂不显示图表。",
 	'home.memberError': "无法更改成员，请确认成员有效，且未被账单引用。",
+	'bills.locked': "这笔账单已参与结清。到结算页撤销相关转账后才能编辑。",
 } as const;
 
 export type ZhCNMessages = typeof zhCN;

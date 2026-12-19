@@ -627,4 +627,5 @@ export const en = {
 	'ledger.legacy': "This device has legacy payments not linked to an account. Reconcile before paying again.",
 	'ledger.chartUnavailable': "Chart unavailable: historical rates missing.",
 	'home.memberError': "Check membership and linked bills before changing participants.",
+	'bills.locked': "This bill is locked. Undo its payments in Settlement to edit it.",
 } as const satisfies Record<keyof typeof import('./zh-CN').zhCN, string>;

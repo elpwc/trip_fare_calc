@@ -1,7 +1,7 @@
 import { getBillCategoryLabelKey, getBillCategoryTone } from '@/src/utils/bill-category';
 import { convertBillAmount } from '@/src/utils/exchange';
 import { getLocalDateInputValue } from '@/src/utils/date';
-import { buildBillShareRows } from '@/src/utils/bill-split';
+import { storedShares } from '@/src/utils/bill-split';
 import type { MessageKey } from '@/src/utils/i18n/types';
 import type { Bill, Trip } from '@/src/types';
 
@@ -76,7 +76,8 @@ type LabelContext = {
 
 function expandBill(bill: Bill, selectedCurrency: string, closed: Set<string>): BillRow[] {
 	const dateKey = getLocalDateInputValue(new Date(bill.createdAt));
-	return buildBillShareRows(bill)
+	return storedShares(bill)
+		.map(share => ({ ...share, owedId: share.friendId, payerId: bill.payerId }))
 		.filter(row => row.shareAmount > 0)
 		.map(row => ({
 			amount: convertBillAmount(bill, row.shareAmount, selectedCurrency),
@@ -84,7 +85,7 @@ function expandBill(bill: Bill, selectedCurrency: string, closed: Set<string>): 
 			owedId: row.owedId,
 			category: bill.category || '其他',
 			dateKey,
-			statusKey: closed.has(bill.id) || row.owedId === row.payerId ? 'settled' : 'unsettled',
+			statusKey: bill.status === 'SETTLED' || closed.has(bill.id) || row.owedId === row.payerId ? 'settled' : 'unsettled',
 		}));
 }
 
@@ -153,7 +154,7 @@ export function buildNestedChartData(
 	const nested = new Map<string, Map<string, number>>();
 
 	trip.bills.forEach((bill) => {
-		if (bill.status === 'SETTLED') return;
+		if (bill.status === 'UNPAID') return;
 		expandBill(bill, selectedCurrency, ctx.closed).forEach((row) => {
 			const outerKey = rowDimensionKey(row, outerDim);
 			const innerKey = rowDimensionKey(row, innerDim);

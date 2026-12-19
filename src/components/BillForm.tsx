@@ -104,6 +104,7 @@ function NewBillPageContent({ billId, tripId }: { billId?: string; tripId: strin
 	const [locationError, setLocationError] = useState<string | null>(null);
 	const [tripRecordBillLocation, setTripRecordBillLocation] = useState(false);
 	const [version, setVersion] = useState(0);
+	const [locked, setLocked] = useState(false);
 	const [voided, setVoided] = useState(false);
 	const [recordedRate, setRecordedRate] = useState<RecordedRate | null>(null);
 	const [manualRate, setManualRate] = useState('');
@@ -154,6 +155,7 @@ function NewBillPageContent({ billId, tripId }: { billId?: string; tripId: strin
 			const data = await response.json();
 			if (signal.aborted) return;
 			setVersion(data.version);
+			setLocked(data.locked);
 			setVoided(data.isDeleted);
 			setRecordedRate(data.recordedRate);
 			setAmount(String(data.amount ?? ''));
@@ -449,7 +451,8 @@ function NewBillPageContent({ billId, tripId }: { billId?: string; tripId: strin
 				<span className="settings-stamp scale-75">BILL</span>
 			</header>
 
-			<div className="space-y-2">
+			{locked && <button type="button" className="my-2 text-left underline" onClick={() => router.push('/settle?tripId=' + effectiveTripId)}>{t('bills.locked')}</button>}
+			<fieldset disabled={locked} className="min-w-0 space-y-2">
 				<div className="app-panel flex overflow-hidden">
 					<input
 						type="number" min="0.01" step="0.01"
@@ -645,16 +648,16 @@ function NewBillPageContent({ billId, tripId }: { billId?: string; tripId: strin
 					)}
 				</div>
 
-				{billId && !voided && <button type="button" disabled={saving} className="p-3 text-app-danger" onClick={voidBill}>{t('bills.void')}</button>}
+				{billId && !locked && !voided && <button type="button" disabled={saving} className="p-3 text-app-danger" onClick={voidBill}>{t('bills.void')}</button>}
 				<div className="flex gap-2 pt-1">
 					<button type="button" onClick={() => router.back()} className="settings-btn-ghost flex-1 py-3 text-sm">
 						{t('common.cancel')}
 					</button>
-					<button type="button" disabled={saving || !currency} onClick={handleCreateBill} className="settings-btn-primary flex-1 py-3 text-sm">
+					<button type="button" disabled={locked || saving || !currency} onClick={handleCreateBill} className="settings-btn-primary flex-1 py-3 text-sm">
 						{voided ? t('bills.restore') : billId ? t('common.save') : t('common.create')}
 					</button>
 				</div>
-			</div>
+			</fieldset>
 
 			<Modal
 				isOpen={isPaymentMethodModalOpen}
