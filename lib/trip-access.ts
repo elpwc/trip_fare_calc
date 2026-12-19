@@ -188,6 +188,8 @@ const tripInclude = {
     select: {
       id: true,
       payerId: true,
+      recordedRate: true,
+      version: true,
       amount: true,
       currency: true,
       latitude: true,
@@ -318,6 +320,8 @@ export function formatTripResponse(
 ) {
   return {
     id: trip.id,
+    revision: trip.revision,
+    settlements: trip.settlements ?? [],
     name: trip.name,
     description: trip.description,
     recordBillLocation: trip.recordBillLocation,
@@ -327,10 +331,12 @@ export function formatTripResponse(
     bills: trip.bills.map((bill) => ({
       id: bill.id,
       payerId: bill.payerId,
+      recordedRate: bill.recordedRate,
+      version: bill.version,
       amount: bill.amount,
       currency: bill.currency,
-      latitude: bill.latitude,
-      longitude: bill.longitude,
+      latitude: bill.userId === viewerUserId ? bill.latitude : null,
+      longitude: bill.userId === viewerUserId ? bill.longitude : null,
       owedFriends: bill.owedFriends.map((owed) => ({
         id: owed.id,
         friendId: owed.friendId,
