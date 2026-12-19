@@ -105,17 +105,26 @@ export function getCurrency(code: string): Currency | undefined {
 }
 
 export function formatAmount(value: number, currencyCode: string): string {
-	const currency = getCurrency(currencyCode);
-	if (!currency) {
-		return `${currencyCode} ${value.toFixed(2)}`;
+	return currencyCode + ' ' + value.toFixed(2);
+}
+
+export const WORLD_CURRENCIES = Array.from(new Set([
+	...CURRENCIES, ...Intl.supportedValuesOf('currency'), 'XCG', 'ZWG',
+])).sort();
+
+export function currencyList(value: unknown) {
+	if (!Array.isArray(value)) return CURRENCIES;
+	const codes = value.filter(code => WORLD_CURRENCIES.includes(code)) as string[];
+	return codes.length ? Array.from(new Set(codes)) : CURRENCIES;
+}
+
+export function currencyTotals(entries: { amount: number; currency?: string }[]) {
+	const totals = new Map<string, number>();
+	for (const entry of entries) {
+		const code = entry.currency || 'CNY';
+		totals.set(code, (totals.get(code) ?? 0) + Math.round(entry.amount * 100));
 	}
-
-	// // 对于同名符号（¥）的币种，使用国家代码区分
-	// if (currency.symbol === '¥') {
-	// 	return `${currency.region}${currency.symbol}${value.toFixed(2)}`;
-	// }
-
-	return `${value.toFixed(2)}${currency.suffix}`;
+	return Array.from(totals, ([code, cents]) => formatAmount(cents / 100, code)).join(' · ') || '—';
 }
 
 /**

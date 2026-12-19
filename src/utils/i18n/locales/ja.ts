@@ -184,7 +184,7 @@ export const ja = {
 	'table.item': '項目',
 	'table.time': '時間',
 	'table.status': '態',
-	'table.payee': '借',
+	'table.payee': "受取人",
 	'table.amount': '金額',
 	'table.originalCurrency': '原通貨',
 	'table.settledShort': '済',
@@ -340,7 +340,7 @@ export const ja = {
 	'history.searchPlaceholder': '名前 / 参加者',
 	'history.loading': '読み込み中…',
 	'history.empty': '一致する旅行履歴が見つかりません',
-	'history.tripMeta': '{date} · {count}件 · ¥{amount}',
+	'history.tripMeta': "{date} · {count}件 · {amount}",
 	'history.collaborators': '共同編集',
 	'history.sharedEditing': '共同編集 {count} 人',
 
@@ -609,4 +609,7 @@ export const ja = {
 	'user.cooldown': "しばらく待ってから再送してください",
 	'account.expired': "再度ログインしてください。",
 	'account.retry': "再試行",
+	'currency.search': "通貨コード・名称を検索",
+	'currency.mine': "よく使う通貨 · アカウントに同期",
+	'currency.failed': "通貨の同期に失敗しました。",
 } as const;

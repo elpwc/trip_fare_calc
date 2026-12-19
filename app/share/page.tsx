@@ -14,7 +14,6 @@ import { usePreferences } from '@/src/utils/preferences-provider';
 import { Bill, Trip, TripMember } from '@/src/types';
 import { formatTripDisplayDate } from '@/src/utils/date';
 import { resolveShareErrorMessage } from '@/src/utils/share-errors';
-import { CURRENCY_DEFINITIONS } from '@/src/utils/currencies';
 
 type SharedTrip = Trip & {
 	readOnly?: boolean;
@@ -190,7 +189,7 @@ function SharePageContent() {
 										</td>
 										<td className="app-amount">
 											{bill.amount}
-											{CURRENCY_DEFINITIONS[bill.currency || 'CNY']?.suffix || '¥'}
+											{' ' + (bill.currency || 'CNY')}
 										</td>
 										<td>
 											<span className="app-tag">{bill.category}</span>

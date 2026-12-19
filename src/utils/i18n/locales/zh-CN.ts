@@ -184,7 +184,7 @@ export const zhCN = {
 	'table.item': '名称',
 	'table.time': '时间',
 	'table.status': '状态',
-	'table.payee': '收',
+	'table.payee': "收款人",
 	'table.amount': '金额',
 	'table.originalCurrency': '原币',
 	'table.settledShort': '清',
@@ -340,7 +340,7 @@ export const zhCN = {
 	'history.searchPlaceholder': '名称 / 参与者',
 	'history.loading': '加载中…',
 	'history.empty': '未找到匹配的历史旅行',
-	'history.tripMeta': '{date} · {count}笔 · ¥{amount}',
+	'history.tripMeta': "{date} · {count}笔 · {amount}",
 	'history.collaborators': '共同编辑',
 	'history.sharedEditing': '共享编辑 {count} 人',
 
@@ -609,6 +609,9 @@ export const zhCN = {
 	'user.cooldown': "请稍后再发送验证码",
 	'account.expired': "登录已失效，请重新登录",
 	'account.retry': "重试",
+	'currency.search': "搜索币种代码或名称",
+	'currency.mine': "常用币种 · 同步到账号",
+	'currency.failed': "币种同步失败，请重试",
 } as const;
 
 export type ZhCNMessages = typeof zhCN;

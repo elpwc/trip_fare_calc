@@ -184,7 +184,7 @@ export const en = {
 	'table.item': 'Item',
 	'table.time': 'Time',
 	'table.status': 'St',
-	'table.payee': 'Owe',
+	'table.payee': "Recipient",
 	'table.amount': 'Amount',
 	'table.originalCurrency': 'Orig.',
 	'table.settledShort': '✓',
@@ -340,7 +340,7 @@ export const en = {
 	'history.searchPlaceholder': 'Name / Participants',
 	'history.loading': 'Loading…',
 	'history.empty': 'No matching trip history found',
-	'history.tripMeta': '{date} · {count} bills · ¥{amount}',
+	'history.tripMeta': "{date} · {count} bills · {amount}",
 	'history.collaborators': 'Co-editors',
 	'history.sharedEditing': '{count} co-editing',
 

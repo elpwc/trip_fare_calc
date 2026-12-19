@@ -3,7 +3,6 @@
 import { useMemo, useState } from 'react';
 import FriendIcon from '@/src/components/FriendIcon';
 import { Bill, TripMember } from '@/src/types';
-import { CURRENCY_DEFINITIONS } from '@/src/utils/currencies';
 import { BILL_CATEGORY_KEYS, getBillCategoryLabelKey } from '@/src/utils/bill-category';
 import { usePreferences } from '@/src/utils/preferences-provider';
 
@@ -347,7 +346,7 @@ export default function HomeBillList({ bills, members, onBillClick, dateLocale, 
 						) : (
 							filteredBills.map((bill) => {
 								const payer = memberMap.get(bill.payerId);
-								const currencySuffix = CURRENCY_DEFINITIONS[bill.currency || 'CNY']?.suffix || '¥';
+								const currencySuffix = ' ' + (bill.currency || 'CNY');
 								const isSettled = bill.status === 'SETTLED';
 
 								return (

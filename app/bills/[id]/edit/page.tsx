@@ -3,7 +3,7 @@
 import { useParams } from 'next/navigation';
 import AppShell from '@/src/components/layout/AppShell';
 import { usePreferences } from '@/src/utils/preferences-provider';
-import NewBillPage from '../../new/page';
+import BillForm from '@/src/components/BillForm';
 
 export default function EditBillPage() {
 	const { t } = usePreferences();
@@ -18,5 +18,5 @@ export default function EditBillPage() {
 		);
 	}
 
-	return <NewBillPage billId={billId} />;
+	return <BillForm billId={billId} />;
 }
