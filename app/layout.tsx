@@ -1,7 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import { Geist, Geist_Mono } from 'next/font/google';
 import BottomMenu from '@/src/components/BottomMenu';
-import PwaInstallPrompt from '@/src/components/PwaInstallPrompt';
 import { AuthProvider } from '@/src/utils/auth-provider';
 import { PageTitleSync, PreferencesProvider } from '@/src/utils/preferences-provider';
 import { PwaProvider } from '@/src/utils/pwa/pwa-provider';
@@ -46,8 +45,6 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
 	width: 'device-width',
 	initialScale: 1,
-	maximumScale: 1,
-	userScalable: false,
 	viewportFit: 'cover',
 	themeColor: [
 		{ media: '(prefers-color-scheme: light)', color: '#2a9d8f' },
@@ -76,7 +73,6 @@ export default function RootLayout({
 								{children}
 							</OnboardingProvider>
 						</AuthProvider>
-						<PwaInstallPrompt />
 						<BottomMenu />
 					</PwaProvider>
 				</PreferencesProvider>

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { ReactNode } from 'react';
+import React, { ReactNode, useEffect, useId, useRef } from 'react';
 import clsx from 'clsx';
 import './index.css';
 import { usePreferences } from '@/src/utils/preferences-provider';
@@ -50,6 +50,17 @@ export const Modal: React.FC<Props> = ({
 }) => {
 	const { t } = usePreferences();
 
+	const panel = useRef<HTMLDivElement>(null);
+	const titleId = useId();
+	useEffect(() => {
+		if (!isOpen) return;
+		const previous = document.activeElement;
+		panel.current?.focus();
+		return () => {
+			if (previous instanceof HTMLElement && previous.isConnected) previous.focus();
+		};
+	}, [isOpen]);
+
 	if (!isOpen) return null;
 
 	const hasFooter = showCancelButton || showCancel2Button || showOkButton;
@@ -77,6 +88,25 @@ export const Modal: React.FC<Props> = ({
 					mobileMode === 'center' && 'modal-shell--center max-h-[92vh]',
 					className,
 				)}
+				ref={panel}
+				role="dialog"
+				aria-modal="true"
+				aria-labelledby={title ? titleId : undefined}
+				tabIndex={-1}
+				onKeyDown={(event) => {
+					event.stopPropagation();
+					if (event.key === 'Escape') onClose();
+					if (event.key !== 'Tab') return;
+					const items = Array.from(event.currentTarget.querySelectorAll<HTMLElement>(
+						'a[href],button,input,select,textarea,[tabindex]'
+					)).filter(item => item.tabIndex >= 0 && !item.matches(':disabled') && item.getClientRects().length);
+					const first = items[0];
+					const last = items[items.length - 1];
+					if (!first || document.activeElement === panel.current || document.activeElement === (event.shiftKey ? first : last)) {
+						event.preventDefault();
+						(event.shiftKey ? last : first)?.focus();
+					}
+				}}
 				style={style}
 				onClick={(e) => e.stopPropagation()}
 			>
@@ -95,7 +125,7 @@ export const Modal: React.FC<Props> = ({
 				) : null}
 
 				{title ? (
-					<div className="modal-header shrink-0 px-4 pb-2 pt-4 pr-10">
+					<div id={titleId} className="modal-header shrink-0 px-4 pb-2 pt-4 pr-10">
 						<div className="text-center font-serif text-lg font-bold leading-tight">{title}</div>
 						<div className="my-2.5 h-px bg-[repeating-linear-gradient(90deg,#1a1814_0_6px,transparent_6px_12px)] opacity-20 dark:bg-[repeating-linear-gradient(90deg,#f4efe4_0_6px,transparent_6px_12px)]" aria-hidden />
 					</div>

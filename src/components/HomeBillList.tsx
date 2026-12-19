@@ -351,7 +351,12 @@ export default function HomeBillList({ bills, members, onBillClick, dateLocale, 
 								const isSettled = bill.status === 'SETTLED';
 
 								return (
-									<tr key={bill.id} onClick={() => onBillClick(bill)}>
+									<tr key={bill.id} tabIndex={0} onKeyDown={event => {
+										if (event.key === 'Enter' || event.key === ' ') {
+											event.preventDefault();
+											onBillClick(bill);
+										}
+									}} onClick={() => onBillClick(bill)}>
 										<td className="app-bill-cell-icon">
 											<FriendIcon name={payer?.name || '?'} size="md" isSelf={payer?.isSelf} />
 										</td>

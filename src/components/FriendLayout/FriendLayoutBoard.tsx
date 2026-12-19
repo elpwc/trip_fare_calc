@@ -190,9 +190,9 @@ export default function FriendLayoutBoard<T extends LayoutFriend>({
 		}
 
 		return (
-			<div key={friend.id} className={commonClassName} style={style} onClick={() => onFriendClick?.(friend)}>
+			<button type="button" key={friend.id} className={commonClassName} style={style} onClick={() => onFriendClick?.(friend)}>
 				{renderFriendIcon(friend, index, false)}
-			</div>
+			</button>
 		);
 	};
 
@@ -214,9 +214,9 @@ export default function FriendLayoutBoard<T extends LayoutFriend>({
 		}
 
 		return (
-			<div key={friend.id} className={itemClassName} onClick={() => onFriendClick?.(friend)}>
+			<button type="button" key={friend.id} className={itemClassName} onClick={() => onFriendClick?.(friend)}>
 				{content}
-			</div>
+			</button>
 		);
 	};
 
