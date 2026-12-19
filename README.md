@@ -7,14 +7,32 @@ Trip Fare Calc
 
 ## 升级到按记账时间结算的版本
 
-服务器和客户端应一起升级。先备份 MySQL 数据库，核对 `DATABASE_URL` 指向目标环境，并配置 `JWT_SECRET` 和支持 TLS 的 SMTP 服务。升级前可在数据库副本上执行以下命令。
+服务器和客户端应一起升级。先备份 MySQL 数据库，核对 `DATABASE_URL` 指向目标环境，并配置 `JWT_SECRET` 和支持 TLS 的 SMTP 服务。建议先在数据库副本上验证迁移。
 
-```sh
-npx prisma migrate status
-npx prisma migrate deploy
-npx prisma generate
-npm run build
+### Windows 与 PM2
+
+在服务器项目根目录打开 PowerShell，使用与 PM2 相同的账号和数据库配置。下面的命令只检查迁移状态。
+
+```powershell
+$env:NODE_ENV = 'production'
+npx.cmd prisma migrate status
 ```
+
+先核对输出的数据库主机、端口及库名。生产环境以进程中已设置的变量为先，随后依次读取 `.env.production.local`、`.env.local`、`.env.production` 和 `.env`。如果数据库已有业务表，但初始迁移仍显示待执行，先核对迁移历史，避免重复建表。
+
+新代码和依赖已就位时运行 `.\_deploy.bat`。如需要先拉取代码，运行 `.\deploy.bat`。部署脚本会先执行 `npm run db:deploy`，应用待执行迁移并通过只读查询检查字段。任一步失败都会保留当前 PM2 进程。通过检查后才停止旧进程，执行 `npm run build` 生成客户端并构建，成功后启动 `tripFareCalc-app`。构建失败时服务会保持停止，排除错误后重新运行 `.\_deploy.bat`。
+
+若新版已在运行，登录日志提示 `P2022` 和 `User.currencies` 缺失，在确认库名正确、备份完成且仅待执行预期迁移后，可单独升级数据库。
+
+```powershell
+npm.cmd run db:deploy
+if ($LASTEXITCODE -ne 0) { throw 'Database upgrade failed' }
+pm2.cmd restart tripFareCalc-app
+```
+
+仅运行 `pm2 start`、`prisma generate` 或构建命令都不会应用迁移。若迁移历史显示已完成，仍出现缺列，请核对 PM2 实际连接的数据库并执行 `npm run db:verify`。如遇迁移失败或表结构不一致，先保留错误信息，核对实际表结构与 `_prisma_migrations`。不要强行标记缺失的迁移为已完成。
+
+### 数据兼容
 
 迁移 `20261219010000_ledger` 会检查旧版补列脚本添加的旅行日期、定位开关和分摊字段。保留已有值，缺失时才补列。此前若直接用脚本建表，先核对数据库与已提交的迁移历史是否一致。不要在现有数据库上执行 reset。
 
