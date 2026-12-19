@@ -80,7 +80,7 @@ export async function recordUserCoeditHistory(ownerUserId: string, coeditorUserI
         ownerUserId_coeditorUserId: { ownerUserId, coeditorUserId },
       },
       create: { ownerUserId, coeditorUserId },
-      update: { updatedAt: new Date() },
+      update: { updatedAt: new Date(), hidden: false },
     });
   } catch (error) {
     if (!isMissingTableError(error)) throw error;
@@ -162,7 +162,7 @@ export async function canInviteCoeditor(ownerUserId: string, tripId: string, tar
         ownerUserId_coeditorUserId: { ownerUserId, coeditorUserId: targetUserId },
       },
     });
-    if (userHistory) return true;
+    if (userHistory) return !userHistory.hidden;
   } catch (error) {
     if (!isMissingTableError(error)) throw error;
   }
@@ -220,12 +220,6 @@ const tripInclude = {
     },
     orderBy: { createdAt: 'asc' as const },
   },
-  collaboratorHistory: {
-    include: {
-      user: { select: { id: true, name: true } },
-    },
-    orderBy: { updatedAt: 'desc' as const },
-  },
 } as const;
 
 function buildShareHistory(
@@ -243,33 +237,13 @@ function buildShareHistory(
     });
   }
 
-  for (const entry of trip.collaboratorHistory) {
-    if (!historyMap.has(entry.userId)) {
-      historyMap.set(entry.userId, {
-        id: entry.user.id,
-        name: entry.user.name,
-        isActive: activeCollaboratorIds.has(entry.userId),
-      });
-    }
-  }
-
   return Array.from(historyMap.values());
 }
 
 export async function fetchOwnerCoeditHistory(ownerUserId: string) {
-  const tripCollaborators = await prisma.tripCollaboratorHistory.findMany({
-    where: {
-      trip: { userId: ownerUserId, isDeleted: false },
-    },
-    select: { userId: true },
-    distinct: ['userId'],
-  });
-
-  await Promise.all(tripCollaborators.map((entry) => recordUserCoeditHistory(ownerUserId, entry.userId)));
-
   try {
     return await prisma.userCoeditHistory.findMany({
-      where: { ownerUserId },
+      where: { ownerUserId, hidden: false },
       include: {
         coeditor: { select: { id: true, name: true } },
       },
@@ -279,6 +253,28 @@ export async function fetchOwnerCoeditHistory(ownerUserId: string) {
     if (isMissingTableError(error)) return [];
     throw error;
   }
+}
+
+export async function fetchTripList(userId: string) {
+  const [trips, history] = await Promise.all([
+    prisma.trip.findMany({
+      where: { isDeleted: false, OR: [{ userId }, { access: { some: { userId } } }] },
+      orderBy: { createdAt: 'desc' },
+      omit: { settlements: true },
+      include: {
+        ...tripInclude,
+        bills: {
+          ...tripInclude.bills,
+          select: { ...tripInclude.bills.select, recordedRate: false },
+        },
+      },
+    }),
+    fetchOwnerCoeditHistory(userId),
+  ]);
+  return trips.map(trip => formatTripResponse({
+    ...trip, settlements: null, ownerCoeditHistory: history,
+    bills: trip.bills.map(bill => ({ ...bill, recordedRate: null })),
+  }, userId));
 }
 
 export async function fetchTripWithDetails(tripId: string) {
@@ -362,7 +358,7 @@ export function formatTripResponse(
       name: entry.user.name,
       joinedAt: entry.createdAt.toISOString(),
     })),
-    shareHistory: buildShareHistory(trip, trip.ownerCoeditHistory),
+    shareHistory: trip.userId === viewerUserId ? buildShareHistory(trip, trip.ownerCoeditHistory) : [],
   };
 }
 
@@ -379,8 +375,9 @@ export async function removeCoeditorHistory(ownerUserId: string, tripId: string,
   try {
     await prisma.$transaction([
       ...ops,
-      prisma.userCoeditHistory.deleteMany({
+      prisma.userCoeditHistory.updateMany({
         where: { ownerUserId, coeditorUserId: targetUserId },
+        data: { hidden: true },
       }),
     ]);
   } catch (error) {

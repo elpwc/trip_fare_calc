@@ -43,10 +43,13 @@ async function preview(request: NextRequest, token: string, password: string) {
     }
 
     const userId = await getUserId(request);
-    const viewerId = userId ?? '';
+    const view = formatTripResponse(trip, userId ?? '');
 
     return NextResponse.json({
-      ...formatTripResponse(trip, viewerId),
+      id: view.id, name: view.name, ownerName: view.ownerName, createdAt: view.createdAt, startDate: view.startDate,
+      members: view.members.map(({ id, name, isSelf }) => ({ id, name, isSelf })),
+      bills: view.bills.map(({ id, name, amount, currency, payerId, status, category }) =>
+        ({ id, name, amount, currency, payerId, status, category })),
       readOnly: !userId,
       alreadyJoined: userId
         ? userId === trip.userId ||

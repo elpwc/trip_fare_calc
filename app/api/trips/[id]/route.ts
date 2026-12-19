@@ -30,6 +30,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     const updatedTrip = await prisma.trip.update({
       where: { id: tripId },
       data: {
+        revision: { increment: 1 },
         ...(name !== undefined && { name }),
         ...(description !== undefined && { description }),
       },
@@ -57,9 +58,16 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
     }
 
     if (access.isOwner) {
-      await prisma.trip.update({
-        where: { id: tripId },
-        data: { isDeleted: true },
+      await prisma.$transaction(async tx => {
+        const trip = await tx.trip.update({
+          where: { id: tripId, isDeleted: false },
+          data: { isDeleted: true, revision: { increment: 1 } },
+          select: { members: { where: { isDeleted: false }, select: { friendId: true } } },
+        });
+        await tx.friend.updateMany({
+          where: { id: { in: trip.members.map(member => member.friendId) }, participationCount: { gt: 0 } },
+          data: { participationCount: { decrement: 1 } },
+        });
       });
       return NextResponse.json({ message: 'Trip deleted' });
     }

@@ -1,7 +1,8 @@
 const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 export function isDateOnlyString(value: string): boolean {
-	return DATE_ONLY_PATTERN.test(value);
+	return typeof value === 'string' && DATE_ONLY_PATTERN.test(value) && value >= '1000-01-01' &&
+		formatPrismaDateOnly(dateOnlyStringToUtcDate(value)) === value;
 }
 
 /** Today's calendar date as YYYY-MM-DD in the local timezone. */

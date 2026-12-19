@@ -15,7 +15,8 @@ export async function GET(request: NextRequest) {
       include: {
         tripMembers: {
           where: {
-            trip: { isDeleted: false },
+            isDeleted: false,
+            trip: { isDeleted: false, OR: [{ userId }, { access: { some: { userId } } }] },
           },
           include: {
             trip: {
@@ -29,6 +30,7 @@ export async function GET(request: NextRequest) {
 
     const friendsWithTrips = friends.map(friend => ({
       ...friend,
+      participationCount: friend.tripMembers.length,
       trips: friend.tripMembers
         .filter((tm) => !tm.trip.isDeleted)
         .map(tm => ({
@@ -39,7 +41,7 @@ export async function GET(request: NextRequest) {
       })),
     }));
 
-    return NextResponse.json(friendsWithTrips);
+    return NextResponse.json(friendsWithTrips.sort((left, right) => right.participationCount - left.participationCount));
   } catch (error) {
     console.error('Get friends error:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
@@ -59,13 +61,12 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Name is required' }, { status: 400 });
     }
 
-    const friend = await prisma.friend.create({
-      data: {
-        userId,
-        name,
-        isSelf,
-        description: description || '',
-      },
+    const friend = await prisma.$transaction(async tx => {
+      if (isSelf) {
+        await tx.user.update({ where: { id: userId }, data: { updatedAt: new Date() } });
+        await tx.friend.updateMany({ where: { userId, isSelf: true }, data: { isSelf: false } });
+      }
+      return tx.friend.create({ data: { userId, name, isSelf, description: description || '' } });
     });
 
     return NextResponse.json(friend);

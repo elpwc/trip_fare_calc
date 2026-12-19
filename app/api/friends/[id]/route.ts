@@ -20,13 +20,12 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       return NextResponse.json({ error: 'Friend not found' }, { status: 404 });
     }
 
-    const updatedFriend = await prisma.friend.update({
-      where: { id: friendId },
-      data: {
-        ...(name !== undefined && { name }),
-        ...(description !== undefined && { description }),
-        ...(isSelf !== undefined && { isSelf }),
-      },
+    const updatedFriend = await prisma.$transaction(async tx => {
+      if (isSelf) {
+        await tx.user.update({ where: { id: userId }, data: { updatedAt: new Date() } });
+        await tx.friend.updateMany({ where: { userId, isSelf: true }, data: { isSelf: false } });
+      }
+      return tx.friend.update({ where: { id: friendId, userId, isDeleted: false }, data: { name, description, isSelf } });
     });
 
     return NextResponse.json(updatedFriend);

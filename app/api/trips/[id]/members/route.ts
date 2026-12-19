@@ -1,124 +1,42 @@
-import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { getUserId } from '@/src/lib/jwt';
 import { getTripAccess } from '@/lib/trip-access';
 
-export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  try {
-    const userId = await getUserId(request);
-    if (!userId) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
-
-    const { friendId } = await request.json();
-    const { id: tripId } = await params;
-
-    if (!friendId) {
-      return NextResponse.json({ error: 'Friend ID is required' }, { status: 400 });
-    }
-
-    const access = await getTripAccess(userId, tripId);
-    if (!access) {
-      return NextResponse.json({ error: 'Trip not found' }, { status: 404 });
-    }
-
-    const friend = await prisma.friend.findFirst({
-      where: { id: friendId, userId, isDeleted: false },
-    });
-
-    if (!friend) {
-      return NextResponse.json({ error: 'Friend not found' }, { status: 404 });
-    }
-
-    const existingMember = await prisma.tripMember.findUnique({
-      where: {
-        tripId_friendId: {
-          tripId: tripId,
-          friendId,
-        },
-      },
-    });
-
-    if (existingMember) {
-      return NextResponse.json({ error: 'Friend is already a member of this trip' }, { status: 400 });
-    }
-
-    const tripMember = await prisma.tripMember.create({
-      data: {
-        tripId: tripId,
-        friendId,
-      },
-    });
-
-    await prisma.friend.update({
-      where: { id: friendId },
-      data: {
-        participationCount: {
-          increment: 1,
-        },
-      },
-    });
-
-    return NextResponse.json(tripMember);
-  } catch (error) {
-    console.error('Add trip member error:', error);
-    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
-  }
+export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
+	const userId = await getUserId(request);
+	if (!userId) return new Response(null, { status: 401 });
+	const { id: tripId } = await params;
+	if (!await getTripAccess(userId, tripId)) return new Response(null, { status: 404 });
+	const { friendId, friendIds = [friendId] } = await request.json();
+	if (!Array.isArray(friendIds) || !friendIds.length || friendIds.some(id => typeof id !== 'string' || !id) ||
+		new Set(friendIds).size !== friendIds.length) return new Response(null, { status: 400 });
+	try {
+		const result = await prisma.$transaction(async tx => {
+			await tx.trip.update({
+				where: { id: tripId, isDeleted: false, OR: [{ userId }, { access: { some: { userId } } }] },
+				data: { revision: { increment: 1 } },
+			});
+			if (request.method === 'DELETE') {
+				if (friendIds.length !== 1 || !friendId || friendIds[0] !== friendId) throw new Error();
+				const used = await tx.bill.count({
+					where: { tripId, isDeleted: false, OR: [{ payerId: friendId }, { owedFriends: { some: { friendId, isDeleted: false } } }] },
+				});
+				if (used) throw new Error();
+				await tx.tripMember.delete({ where: { tripId_friendId: { tripId, friendId } } });
+				await tx.friend.updateMany({ where: { id: friendId, participationCount: { gt: 0 } }, data: { participationCount: { decrement: 1 } } });
+				return { removed: true };
+			}
+			const updated = await tx.friend.updateMany({
+				where: { id: { in: friendIds }, userId, isDeleted: false },
+				data: { participationCount: { increment: 1 } },
+			});
+			if (updated.count !== friendIds.length) throw new Error();
+			return tx.tripMember.createMany({ data: friendIds.map(friendId => ({ friendId, tripId })) });
+		});
+		return Response.json(result);
+	} catch {
+		return Response.json({ error: 'Member conflict' }, { status: 409 });
+	}
 }
 
-export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  try {
-    const userId = await getUserId(request);
-    if (!userId) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
-
-    const { friendId } = await request.json();
-    const { id: tripId } = await params;
-
-    if (!friendId) {
-      return NextResponse.json({ error: 'Friend ID is required' }, { status: 400 });
-    }
-
-    const access = await getTripAccess(userId, tripId);
-    if (!access) {
-      return NextResponse.json({ error: 'Trip not found' }, { status: 404 });
-    }
-
-    const tripMember = await prisma.tripMember.findUnique({
-      where: {
-        tripId_friendId: {
-          tripId: tripId,
-          friendId,
-        },
-      },
-    });
-
-    if (!tripMember) {
-      return NextResponse.json({ error: 'Trip member not found' }, { status: 404 });
-    }
-
-    await prisma.tripMember.delete({
-      where: {
-        tripId_friendId: {
-          tripId: tripId,
-          friendId,
-        },
-      },
-    });
-
-    await prisma.friend.update({
-      where: { id: friendId },
-      data: {
-        participationCount: {
-          decrement: 1,
-        },
-      },
-    });
-
-    return NextResponse.json({ message: 'Member removed from trip' });
-  } catch (error) {
-    console.error('Remove trip member error:', error);
-    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
-  }
-}
+export const DELETE = POST;

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { getUserId } from '@/src/lib/jwt';
-import { fetchTripWithDetails, formatTripResponse } from '@/lib/trip-access';
+import { fetchTripList, fetchTripWithDetails, formatTripResponse } from '@/lib/trip-access';
 import { dateOnlyStringToUtcDate, isDateOnlyString } from '@/src/utils/date';
 
 export async function GET(request: NextRequest) {
@@ -11,31 +11,7 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const [ownedTrips, sharedAccess] = await Promise.all([
-      prisma.trip.findMany({
-        where: { userId, isDeleted: false },
-        select: { id: true },
-        orderBy: { createdAt: 'desc' },
-      }),
-      prisma.tripAccess.findMany({
-        where: { userId, trip: { isDeleted: false } },
-        select: { tripId: true, createdAt: true },
-        orderBy: { createdAt: 'desc' },
-      }),
-    ]);
-
-    const ownedIds = ownedTrips.map((t) => t.id);
-    const sharedIds = sharedAccess.map((a) => a.tripId).filter((id) => !ownedIds.includes(id));
-    const allIds = [...ownedIds, ...sharedIds];
-
-    const trips = await Promise.all(
-      allIds.map(async (tripId) => {
-        const trip = await fetchTripWithDetails(tripId);
-        return trip ? formatTripResponse(trip, userId) : null;
-      }),
-    );
-
-    return NextResponse.json(trips.filter(Boolean));
+    return NextResponse.json(await fetchTripList(userId));
   } catch (error) {
     console.error('Get trips error:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
@@ -49,24 +25,31 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const { name, startDate, description, recordBillLocation } = await request.json();
+    const { name, startDate, description, recordBillLocation, friendIds = [] } = await request.json();
 
-    if (!name) {
+    if ((startDate && !isDateOnlyString(startDate)) || !Array.isArray(friendIds) ||
+        friendIds.some(id => typeof id !== 'string') || new Set(friendIds).size !== friendIds.length) {
+      return NextResponse.json({ error: 'Invalid date or members' }, { status: 400 });
+    }
+    if (typeof name !== 'string' || !name.trim()) {
       return NextResponse.json({ error: 'Name is required' }, { status: 400 });
     }
 
-    const trip = await prisma.trip.create({
-      data: {
-        userId,
-        name,
-        description: description || '',
-        recordBillLocation: recordBillLocation !== false,
-        startDate:
-          typeof startDate === 'string' && isDateOnlyString(startDate)
-            ? dateOnlyStringToUtcDate(startDate)
-            : null,
-      },
+    const trip = await prisma.$transaction(async tx => {
+      const where = { userId, isDeleted: false, id: { in: friendIds } };
+      if (await tx.friend.count({ where }) !== friendIds.length) return null;
+      const result = await tx.trip.create({
+        data: {
+          userId, name: name.trim(), description: description || '',
+          recordBillLocation: recordBillLocation !== false,
+          startDate: startDate ? dateOnlyStringToUtcDate(startDate) : null,
+          members: { create: friendIds.map(friendId => ({ friendId })) },
+        },
+      });
+      await tx.friend.updateMany({ where, data: { participationCount: { increment: 1 } } });
+      return result;
     });
+    if (!trip) return NextResponse.json({ error: 'Invalid participants' }, { status: 400 });
 
     const tripWithDetails = await fetchTripWithDetails(trip.id);
     if (!tripWithDetails) {
