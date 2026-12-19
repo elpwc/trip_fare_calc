@@ -45,14 +45,17 @@ export function useTripRealtime({ tripId, userId, enabled = true, onRemoteEvent,
 		const connect = async () => {
 			if (cancelled) return;
 			try {
-				await connectTripEventStream(tripId, controller.signal, handleEvent);
-				attempt = 0;
-			} catch (error) {
+				await connectTripEventStream(tripId, controller.signal, handleEvent, () => {
+					attempt = 0;
+					if (!cancelled) void onRefreshRef.current();
+				});
+			} catch {
 				if (cancelled || controller.signal.aborted) return;
-				const delay = Math.min(RECONNECT_BASE_MS * 2 ** attempt, RECONNECT_MAX_MS);
-				attempt += 1;
-				reconnectTimer = setTimeout(connect, delay);
 			}
+			if (cancelled) return;
+			const delay = Math.min(RECONNECT_BASE_MS * 2 ** attempt, RECONNECT_MAX_MS);
+			attempt += 1;
+			reconnectTimer = setTimeout(connect, delay);
 		};
 
 		void connect();

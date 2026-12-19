@@ -4,6 +4,7 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import { useRouter, useSearchParams } from 'next/navigation';
 import AppShell from '@/src/components/layout/AppShell';
 import { getAuthHeaders } from '@/src/utils/auth';
+import { useTripRealtime } from '@/src/utils/use-trip-realtime';
 import { useAuth } from '@/src/utils/auth-provider';
 import { sessionFetch } from '@/src/utils/session-fetch';
 import { apiPath } from '@/src/config/paths';
@@ -55,7 +56,7 @@ function SettlePageContent() {
 		if (!tripId) return;
 		void reload();
 		void loadCurrencies().then(data => setFavorites(data.selected)).catch(() => setMessage(t('currency.failed')));
-		const timer = setInterval(reload, 10000);
+		const timer = setInterval(reload, 60000);
 		window.addEventListener('focus', reload);
 		return () => {
 			latest.current++;
@@ -68,6 +69,8 @@ function SettlePageContent() {
 		const saved = localStorage.getItem('settle-history-' + tripId);
 		setLegacy(!!saved && saved !== '[]');
 	}, [tripId]);
+
+	useTripRealtime({ tripId, userId: user?.id, onRefresh: reload, onRemoteEvent: () => undefined });
 
 	const state = useMemo(() => trip && ledgerState(trip), [trip]);
 	const currency = state?.active?.currency || chosen || favorites[0] || 'CNY';

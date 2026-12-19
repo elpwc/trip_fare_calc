@@ -3,7 +3,7 @@ import { apiPath } from '@/src/config/paths';
 import { getAuthHeaders } from '@/src/utils/auth';
 import type { TripBillEvent } from '@/src/types/trip-realtime';
 
-type StreamPayload = TripBillEvent | { type: 'connected'; tripId: string };
+type StreamPayload = TripBillEvent | { type: 'connected'; tripId: string } | { type: 'refresh' };
 
 function parseSseChunk(chunk: string): StreamPayload | null {
 	const dataLine = chunk
@@ -22,6 +22,7 @@ export async function connectTripEventStream(
 	tripId: string,
 	signal: AbortSignal,
 	onEvent: (event: TripBillEvent) => void,
+	onRefresh: () => void,
 ): Promise<void> {
 	const response = await sessionFetch(apiPath(`/api/trips/${tripId}/events`), {
 		headers: getAuthHeaders(),
@@ -46,8 +47,9 @@ export async function connectTripEventStream(
 
 		for (const frame of frames) {
 			const payload = parseSseChunk(frame);
-			if (!payload || payload.type === 'connected') continue;
-			onEvent(payload);
+			if (!payload) continue;
+			if (payload.type === 'connected' || payload.type === 'refresh') onRefresh();
+			else onEvent(payload);
 		}
 	}
 }

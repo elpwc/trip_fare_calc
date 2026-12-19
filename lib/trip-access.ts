@@ -13,6 +13,7 @@ export type TripAccessResult = {
     name: string;
     description: string | null;
     isDeleted: boolean;
+    revision: number;
   };
   isOwner: boolean;
   canEdit: boolean;
@@ -33,6 +34,7 @@ export type TripShareHistoryUser = {
 export async function getTripAccess(userId: string, tripId: string): Promise<TripAccessResult | null> {
   const trip = await prisma.trip.findFirst({
     where: { id: tripId, isDeleted: false },
+    select: { id: true, userId: true, name: true, description: true, isDeleted: true, revision: true },
   });
 
   if (!trip) {
@@ -124,6 +126,7 @@ export async function grantTripAccess(tripId: string, userId: string) {
 
   await recordCollaboratorHistory(tripId, userId);
   await addUserSelfFriendToTrip(tripId, userId);
+  await prisma.trip.update({ where: { id: tripId }, data: { revision: { increment: 1 } } });
 }
 
 async function addUserSelfFriendToTrip(tripId: string, userId: string) {

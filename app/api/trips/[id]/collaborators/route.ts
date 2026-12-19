@@ -67,9 +67,10 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
       return NextResponse.json({ error: 'User ID is required' }, { status: 400 });
     }
 
-    await prisma.tripAccess.deleteMany({
-      where: { tripId, userId: targetUserId },
-    });
+    await prisma.$transaction([
+      prisma.tripAccess.deleteMany({ where: { tripId, userId: targetUserId } }),
+      prisma.trip.update({ where: { id: tripId }, data: { revision: { increment: 1 } } }),
+    ]);
 
     const trip = await fetchTripWithDetails(tripId);
     if (!trip) {

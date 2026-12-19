@@ -23,30 +23,46 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 	let unsubscribe: (() => void) | null = null;
 	let heartbeat: ReturnType<typeof setInterval> | null = null;
 
+	let revision = access.trip.revision;
+	let stopped = false;
+	const stop = () => {
+		stopped = true;
+		unsubscribe?.();
+		if (heartbeat) clearInterval(heartbeat);
+	};
 	const stream = new ReadableStream({
 		start(controller) {
-			const sendRaw = (payload: unknown) => {
-				controller.enqueue(encoder.encode(`data: ${JSON.stringify(payload)}\n\n`));
+			const send = (payload: unknown) => {
+				if (!stopped) controller.enqueue(encoder.encode('data: ' + JSON.stringify(payload) + '\n\n'));
 			};
-
-			sendRaw({ type: 'connected', tripId });
-
-			unsubscribe = subscribeTripEvents(tripId, userId, (event: TripBillEvent) => {
-				sendRaw(event);
-			});
-
-			heartbeat = setInterval(() => {
+			const check = async (event?: TripBillEvent) => {
 				try {
-					controller.enqueue(encoder.encode(': ping\n\n'));
+					const current = await getUserId(request);
+					const next = current === userId && await getTripAccess(userId, tripId);
+					if (stopped) return;
+					if (!next) {
+						send({ type: 'refresh' });
+						stop();
+						controller.close();
+						return;
+					}
+					if (event) send(event);
+					else if (revision !== next.trip.revision) send({ type: 'refresh' });
+					else controller.enqueue(encoder.encode(': ping\n\n'));
+					revision = next.trip.revision;
 				} catch {
-					// stream closed
+					if (!stopped) {
+						stop();
+						controller.close();
+					}
 				}
-			}, 25000);
+			};
+			send({ type: 'connected', tripId });
+			unsubscribe = subscribeTripEvents(tripId, userId, event => { void check(event); });
+			heartbeat = setInterval(check, 8000);
+			request.signal.addEventListener('abort', stop, { once: true });
 		},
-		cancel() {
-			unsubscribe?.();
-			if (heartbeat) clearInterval(heartbeat);
-		},
+		cancel: stop,
 	});
 
 	return new Response(stream, {
