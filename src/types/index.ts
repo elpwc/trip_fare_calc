@@ -50,7 +50,25 @@ export type TripShareHistoryUser = {
 /**
  * 账单类型
  */
+export type RecordedRate = {
+	base: string;
+	recordedAt: string;
+	source: string;
+	rates: Record<string, number>;
+	dates: Record<string, string>;
+};
+
+export type Settlement = {
+	id: string;
+	billIds: string[];
+	currency: string;
+	payments: (FlowItem & { settledAt: string; actor: string })[];
+	complete: boolean;
+};
+
 export type Bill = {
+	recordedRate?: RecordedRate | null;
+	version?: number;
 	id: string;
 	payerId: string;
 	amount: number;
@@ -72,6 +90,8 @@ export type Bill = {
  * 旅行类型
  */
 export type Trip = {
+	revision?: number;
+	settlements?: Settlement[];
 	id: string;
 	name: string;
 	description?: string;
