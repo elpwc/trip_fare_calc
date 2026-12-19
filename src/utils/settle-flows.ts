@@ -134,14 +134,17 @@ function buildMemberBalances(
 }
 
 function buildPairwiseDebts(shareEntries: ShareEntryDetail[], memberNames: Map<string, string>): PairwiseDebtDetail[] {
-	type PairBucket = { amount: number; originalTotals: Record<string, number> };
+	type PairBucket = { amount: number; correction: number; originalTotals: Record<string, number> };
 	const pairMap = new Map<string, PairBucket>();
 
 	for (const entry of shareEntries) {
-		if (entry.isSelfShare) continue;
+		if (entry.isSelfShare || !entry.shareAmount) continue;
 		const key = `${entry.owedId}|${entry.payerId}`;
-		const bucket = pairMap.get(key) ?? { amount: 0, originalTotals: {} };
-		bucket.amount += entry.convertedAmount;
+		const bucket = pairMap.get(key) ?? { amount: 0, correction: 0, originalTotals: {} };
+		const adjusted = entry.convertedAmount - bucket.correction;
+		const total = bucket.amount + adjusted;
+		bucket.correction = (total - bucket.amount) - adjusted;
+		bucket.amount = total;
 		bucket.originalTotals[entry.billCurrency] = roundMoney((bucket.originalTotals[entry.billCurrency] ?? 0) + entry.shareAmount);
 		pairMap.set(key, bucket);
 	}
@@ -158,7 +161,6 @@ function buildPairwiseDebts(shareEntries: ShareEntryDetail[], memberNames: Map<s
 				originalTotals: Object.entries(bucket.originalTotals).map(([currency, amount]) => ({ currency, amount })),
 			};
 		})
-		.filter((entry) => entry.amount > 0)
 		.sort((a, b) => b.amount - a.amount);
 }
 
@@ -342,13 +344,17 @@ export function ledgerState(trip: Trip) {
 	return { active, closed, bills, deferred: eligible.length - bills.length };
 }
 
+export class CurrencyPrecisionError extends Error {}
+
 export function calculateLedger(trip: Trip, selectedCurrency: string) {
 	const { active, bills } = ledgerState(trip);
 	if (active && (active.currency !== selectedCurrency || active.billIds.length !== bills.length)) {
 		throw new Error('Settlement locked');
 	}
-	return buildSettleCalculationDetail({
+	const detail = buildSettleCalculationDetail({
 		bills, selectedCurrency, memberNames: new Map(trip.members.map(member => [member.id, member.name])),
 		settledTransfers: active?.payments,
 	});
+	if (detail.pairwiseDebts.some(debt => debt.amount === 0)) throw new CurrencyPrecisionError();
+	return detail;
 }

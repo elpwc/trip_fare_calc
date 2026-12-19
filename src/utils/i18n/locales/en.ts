@@ -305,7 +305,7 @@ export const en = {
 	'settle.detail.step1Title': 'Bill-by-bill splits',
 	'settle.detail.step1Desc': 'For each open bill: the payer covered the total; each owed person takes their share.',
 	'settle.detail.step2Title': 'Pairwise debts',
-	'settle.detail.step2Desc': 'Sum who owes whom across all bills — direct debts before merging.',
+	'settle.detail.step2Desc': "Convert at each bill’s recorded rate and round each directed pair’s total to two decimals.",
 	'settle.detail.step3Title': 'Net balance per person',
 	'settle.detail.step3Desc': 'Total receivable − total payable = net balance. Positive means owed to them; negative means they owe.',
 	'settle.detail.step4Title': 'Settled adjustments',
@@ -628,4 +628,5 @@ export const en = {
 	'ledger.chartUnavailable': "Chart unavailable: historical rates missing.",
 	'home.memberError': "Check membership and linked bills before changing participants.",
 	'bills.locked': "This bill is locked. Undo its payments in Settlement to edit it.",
+	'ledger.tooSmall': "A debt rounds to zero in this currency. Choose the original currency or one with a smaller unit.",
 } as const satisfies Record<keyof typeof import('./zh-CN').zhCN, string>;

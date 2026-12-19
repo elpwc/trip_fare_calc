@@ -305,7 +305,7 @@ export const ja = {
 	'settle.detail.step1Title': '請求ごとの分担',
 	'settle.detail.step1Desc': '未精算の各請求：支払者が立て替え、負担者が該当分を負担。',
 	'settle.detail.step2Title': 'ペア別の債務',
-	'settle.detail.step2Desc': '全請求の「誰が誰にいくら」を合算（まだ統合前）。',
+	'settle.detail.step2Desc': "記録時のレートで換算し、支払い元と支払い先の組ごとに合計してから小数第2位に丸めます。",
 	'settle.detail.step3Title': '各人の純額',
 	'settle.detail.step3Desc': '受取総額 − 負担総額 = 純額。プラスは受取、マイナスは支払。',
 	'settle.detail.step4Title': '精算済みの控除',
@@ -628,4 +628,5 @@ export const ja = {
 	'ledger.chartUnavailable': "過去のレートが不足しているためグラフを表示できません。",
 	'home.memberError': "参加者と関連する明細を確認してください。",
 	'bills.locked': "精算に含まれています。編集するには精算画面で送金を取り消してください。",
+	'ledger.tooSmall': "換算後にゼロになる債務があります。元の通貨か単位の小さい通貨を選んでください。",
 } as const;

@@ -13,7 +13,7 @@ import { loadCurrencies } from '@/src/components/CurrencyPicker';
 import SettleSpendingChart from '@/src/components/settle/SettleSpendingChart';
 import SettleCalculationModal from '@/src/components/settle/SettleCalculationModal';
 import { buildNestedChartData, type ChartDimension } from '@/src/utils/settle-chart';
-import { calculateLedger, ledgerState } from '@/src/utils/settle-flows';
+import { calculateLedger, CurrencyPrecisionError, ledgerState } from '@/src/utils/settle-flows';
 import { buildBillShareRows } from '@/src/utils/bill-split';
 import { convertBillAmount } from '@/src/utils/exchange';
 import type { Trip, FlowItem } from '@/src/types';
@@ -109,7 +109,8 @@ function SettlePageContent() {
 		}
 		try {
 			return { invalid, missing, detail: invalid.length || missing.length ? null : calculateLedger(trip, currency) };
-		} catch {
+		} catch (error) {
+			if (error instanceof CurrencyPrecisionError) return { invalid, missing, detail: null, tooSmall: true };
 			return { invalid: state.bills, missing, detail: null };
 		}
 	}, [trip, state, currency]);
@@ -174,6 +175,7 @@ function SettlePageContent() {
 			{legacy && <p role="alert" className="mb-3 text-app-danger">{t('ledger.legacy')}</p>}
 			{state.active && <p className="mb-3">{t('ledger.deferred', { count: state.deferred })}</p>}
 			{message && <p className="text-app-danger" role="alert">{message}</p>}
+			{calculation.tooSmall && <p role="alert">{t('ledger.tooSmall')}</p>}
 			{invalid.length > 0 && <p role="alert">{t('ledger.review')}</p>}
 			{missing.length > 0 && <p role="alert">{t('ledger.missing')}</p>}
 			{[...invalid, ...missing].map(bill => (

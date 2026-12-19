@@ -305,7 +305,7 @@ export const zhCN = {
 	'settle.detail.step1Title': '逐笔账单分摊',
 	'settle.detail.step1Desc': '每笔未结清账单：付钱人代付总额，各位欠钱人承担对应份额。',
 	'settle.detail.step2Title': '两两债务汇总',
-	'settle.detail.step2Desc': '把各账单中「谁欠谁多少」加总，得到直接债务关系（尚未合并）。',
+	'settle.detail.step2Desc': "按每笔记录时汇率换算，按付款双方和方向合计后再四舍五入到两位小数。",
 	'settle.detail.step3Title': '每人净余额',
 	'settle.detail.step3Desc': '应收总额 − 应付总额 = 净余额。正数应收，负数应付。',
 	'settle.detail.step4Title': '已结清调整',
@@ -628,6 +628,7 @@ export const zhCN = {
 	'ledger.chartUnavailable': "部分历史账单缺少汇率，暂不显示图表。",
 	'home.memberError': "无法更改成员，请确认成员有效，且未被账单引用。",
 	'bills.locked': "这笔账单已参与结清。到结算页撤销相关转账后才能编辑。",
+	'ledger.tooSmall': "有往来换算后不足 0.005，无法用两位小数结清。请选择原币或面值更小的币种。",
 } as const;
 
 export type ZhCNMessages = typeof zhCN;
