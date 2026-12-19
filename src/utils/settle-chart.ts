@@ -1,4 +1,6 @@
 import { getBillCategoryLabelKey, getBillCategoryTone } from '@/src/utils/bill-category';
+import { convertBillAmount } from '@/src/utils/exchange';
+import { getLocalDateInputValue } from '@/src/utils/date';
 import { buildBillShareRows } from '@/src/utils/bill-split';
 import type { MessageKey } from '@/src/utils/i18n/types';
 import type { Bill, Trip } from '@/src/types';
@@ -69,52 +71,21 @@ type LabelContext = {
 	memberNames: Map<string, string>;
 	memberOrder: Map<string, number>;
 	dateLocale: string;
-	settledFlowPairs: Set<string>;
+	closed: Set<string>;
 };
 
-function convertAmount(amount: number, billCurrency: string, selectedCurrency: string, rates: Record<string, number>): number {
-	if (billCurrency === selectedCurrency) return amount;
-	const rate = rates[billCurrency];
-	return rate ? amount / rate : 0;
-}
-
-function resolveFlowStatusKey(owedId: string, payerId: string, settledFlowPairs: Set<string>): BillRow['statusKey'] {
-	if (owedId === '__none__' || payerId === '__unknown__') return 'unsettled';
-	return settledFlowPairs.has(`${owedId}|${payerId}`) ? 'settled' : 'unsettled';
-}
-
-function expandBill(bill: Bill, selectedCurrency: string, rates: Record<string, number>, settledFlowPairs: Set<string>): BillRow[] {
-	const payerId = bill.payerId || '__unknown__';
-	const dateKey = bill.createdAt.split('T')[0];
-	const category = bill.category || '其他';
-	const rows = buildBillShareRows(bill);
-
-	if (!rows.length) {
-		const converted = convertAmount(bill.amount, bill.currency || 'CNY', selectedCurrency, rates);
-		if (converted <= 0) return [];
-		return [
-			{
-				amount: converted,
-				payerId,
-				owedId: '__none__',
-				category,
-				dateKey,
-				statusKey: resolveFlowStatusKey('__none__', payerId, settledFlowPairs),
-			},
-		];
-	}
-
-	return rows
-		.filter((row) => row.shareAmount > 0)
-		.map((row) => ({
-			amount: convertAmount(row.shareAmount, bill.currency || 'CNY', selectedCurrency, rates),
+function expandBill(bill: Bill, selectedCurrency: string, closed: Set<string>): BillRow[] {
+	const dateKey = getLocalDateInputValue(new Date(bill.createdAt));
+	return buildBillShareRows(bill)
+		.filter(row => row.shareAmount > 0)
+		.map(row => ({
+			amount: convertBillAmount(bill, row.shareAmount, selectedCurrency),
 			payerId: row.payerId,
 			owedId: row.owedId,
-			category,
+			category: bill.category || '其他',
 			dateKey,
-			statusKey: resolveFlowStatusKey(row.owedId, row.payerId, settledFlowPairs),
-		}))
-		.filter((row) => row.amount > 0);
+			statusKey: closed.has(bill.id) || row.owedId === row.payerId ? 'settled' : 'unsettled',
+		}));
 }
 
 function rowDimensionKey(row: BillRow, dimension: ChartDimension): string {
@@ -173,7 +144,6 @@ export function buildNestedChartData(
 	outerDim: ChartDimension,
 	innerDim: ChartDimension,
 	selectedCurrency: string,
-	rates: Record<string, number>,
 	ctx: LabelContext,
 ): ChartSlice[] {
 	const memberNames = new Map(trip.members.map((member) => [member.id, member.name]));
@@ -184,7 +154,7 @@ export function buildNestedChartData(
 
 	trip.bills.forEach((bill) => {
 		if (bill.status === 'SETTLED') return;
-		expandBill(bill, selectedCurrency, rates, ctx.settledFlowPairs).forEach((row) => {
+		expandBill(bill, selectedCurrency, ctx.closed).forEach((row) => {
 			const outerKey = rowDimensionKey(row, outerDim);
 			const innerKey = rowDimensionKey(row, innerDim);
 			const outerMap = nested.get(outerKey) ?? new Map<string, number>();
