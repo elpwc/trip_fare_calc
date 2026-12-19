@@ -1,418 +1,214 @@
 'use client';
 
-import { Suspense, useEffect, useMemo, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import AppShell from '@/src/components/layout/AppShell';
 import { getAuthHeaders } from '@/src/utils/auth';
+import { useAuth } from '@/src/utils/auth-provider';
+import { sessionFetch } from '@/src/utils/session-fetch';
 import { apiPath } from '@/src/config/paths';
-import { formatAmount } from '@/src/utils/currencies';
+import { currencyTotals, formatAmount } from '@/src/utils/currencies';
+import { loadCurrencies } from '@/src/components/CurrencyPicker';
 import SettleSpendingChart from '@/src/components/settle/SettleSpendingChart';
 import SettleCalculationModal from '@/src/components/settle/SettleCalculationModal';
 import { buildNestedChartData, type ChartDimension } from '@/src/utils/settle-chart';
-import { buildSettleCalculationDetail } from '@/src/utils/settle-flows';
-import type { Locale } from '@/src/utils/preferences/constants';
-import { Trip, FlowItem } from '@/src/types';
+import { calculateLedger, ledgerState } from '@/src/utils/settle-flows';
+import { buildBillShareRows } from '@/src/utils/bill-split';
+import { convertBillAmount } from '@/src/utils/exchange';
+import type { Trip, FlowItem } from '@/src/types';
 import { usePreferences } from '@/src/utils/preferences-provider';
-import { getLocalDateInputValue } from '@/src/utils/date';
-import type { MessageKey } from '@/src/utils/i18n/messages';
-
-type SettledRecord = FlowItem & {
-	settledAt: string;
-	exchangeNotes: string;
-	resultCurrency: string;
-};
-
-type ExchangeInfo = {
-	base: string;
-	date: string;
-	rates: Record<string, number>;
-	source: string;
-};
-
-const SAME_CURRENCY_SOURCE = '__same_currency__';
-
-const DATE_LOCALE_MAP: Record<Locale, string> = {
-	'zh-CN': 'zh-CN',
-	en: 'en-US',
-	ja: 'ja-JP',
-};
-
-function getStorageKey(tripId: string) {
-	return `settle-history-${tripId}`;
-}
-
-function createUniqueId() {
-	if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) return crypto.randomUUID();
-	return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
-}
-
-function getConversionRateText(
-	currency: string,
-	rates: Record<string, number>,
-	resultCurrency: string,
-	t: (key: MessageKey, params?: Record<string, string | number>) => string,
-) {
-	const rate = rates[currency];
-	if (!rate) return t('settle.ratePending', { from: currency, to: resultCurrency });
-	return `1${currency}=${(1 / rate).toFixed(3)}${resultCurrency}`;
-}
-
-function loadSavedSettlements(tripId: string): SettledRecord[] {
-	if (typeof window === 'undefined') return [];
-	try {
-		const raw = window.localStorage.getItem(getStorageKey(tripId));
-		return raw ? (JSON.parse(raw) as SettledRecord[]) : [];
-	} catch {
-		return [];
-	}
-}
-
-function saveSettledRecords(tripId: string, records: SettledRecord[]) {
-	if (typeof window === 'undefined') return;
-	window.localStorage.setItem(getStorageKey(tripId), JSON.stringify(records));
-}
-
-const SETTLE_CURRENCY_KEY = 'tripFareCalc:settleCurrency';
-
-function SettlePageLoading() {
-	const { t } = usePreferences();
-	return (
-		<AppShell tight>
-			<div className="app-empty mt-8">{t('common.loading')}</div>
-		</AppShell>
-	);
-}
 
 function SettlePageContent() {
 	const router = useRouter();
-	const searchParams = useSearchParams();
+	const tripId = useSearchParams().get('tripId');
+	const { user } = useAuth();
 	const { t, locale } = usePreferences();
-	const dateLocale = DATE_LOCALE_MAP[locale];
-	const tripId = searchParams.get('tripId');
+	const [trip, setTrip] = useState<Trip>();
+	const [favorites, setFavorites] = useState<string[]>([]);
+	const [chosen, setChosen] = useState('');
+	const [failure, setFailure] = useState(false);
+	const [legacy, setLegacy] = useState(false);
+	const [busy, setBusy] = useState(false);
+	const [message, setMessage] = useState('');
+	const [outer, setOuter] = useState<ChartDimension>('owed');
+	const [inner, setInner] = useState<ChartDimension>('status');
+	const [details, setDetails] = useState(false);
+	const latest = useRef(0);
+	const path = '/api/trips/' + tripId;
 
-	const [trip, setTrip] = useState<Trip | null>(null);
-	const [selectedCurrency, setSelectedCurrency] = useState(() => {
-		if (typeof window === 'undefined') return 'CNY';
-		return window.localStorage.getItem(SETTLE_CURRENCY_KEY) || 'CNY';
-	});
-	const [exchangeInfo, setExchangeInfo] = useState<ExchangeInfo | null>(null);
-	const [exchangeLoading, setExchangeLoading] = useState(false);
-	const [exchangeError, setExchangeError] = useState('');
-	const [rateRefreshKey, setRateRefreshKey] = useState(0);
-	const [savedRecords, setSavedRecords] = useState<SettledRecord[]>([]);
-	const [isLoading, setIsLoading] = useState(true);
-	const [chartOuterDim, setChartOuterDim] = useState<ChartDimension>('owed');
-	const [chartInnerDim, setChartInnerDim] = useState<ChartDimension>('status');
-	const [isCalculationModalOpen, setIsCalculationModalOpen] = useState(false);
+	const reload = useCallback(async () => {
+		const sequence = ++latest.current;
+		try {
+			const response = await sessionFetch(apiPath(path), { headers: getAuthHeaders(), cache: 'no-store' });
+			if (!response.ok) throw new Error();
+			const next: Trip = await response.json();
+			if (sequence === latest.current) {
+				setTrip(current => current?.id === next.id && current?.revision === next.revision ? current : next);
+				setFailure(false);
+			}
+		} catch {
+			if (sequence === latest.current) setFailure(true);
+		}
+	}, [path]);
 
 	useEffect(() => {
-		if (!tripId) {
-			router.push('/');
-			return;
-		}
-
-		async function loadTrip() {
-			setIsLoading(true);
-			try {
-				const response = await fetch(apiPath('/api/trips'), { headers: getAuthHeaders(), cache: 'no-store' });
-				const data = await response.json();
-				if (!response.ok) throw new Error(data?.error || t('settle.fetchTripFailed'));
-				const currentTrip = (data as Trip[]).find((item) => item.id === tripId) || null;
-				setTrip(currentTrip);
-				if (currentTrip) setSavedRecords(loadSavedSettlements(currentTrip.id));
-			} catch (error) {
-				console.error(error);
-			} finally {
-				setIsLoading(false);
-			}
-		}
-
-		loadTrip();
-	}, [tripId, router, t]);
-
-	useEffect(() => {
-		if (!trip) return;
-
-		const currencies = Array.from(new Set(trip.bills.map((bill) => bill.currency).filter((code) => code !== selectedCurrency)));
-
-		if (currencies.length === 0) {
-			setExchangeInfo({ base: selectedCurrency, date: getLocalDateInputValue(), rates: {}, source: SAME_CURRENCY_SOURCE });
-			setExchangeError('');
-			return;
-		}
-
-		async function loadRates() {
-			setExchangeLoading(true);
-			setExchangeError('');
-			try {
-				const quotes = currencies.join(',');
-				const response = await fetch(`https://api.frankfurter.dev/v2/rates?base=${encodeURIComponent(selectedCurrency)}&quotes=${encodeURIComponent(quotes)}`);
-				const result = await response.json();
-				if (!response.ok || !result) throw new Error(t('settle.ratesApiError'));
-
-				const rates: Record<string, number> = {};
-				if (Array.isArray(result)) {
-					result.forEach((item: { quote?: string; rate?: number }) => {
-						if (item.quote && item.rate) rates[item.quote] = item.rate;
-					});
-				}
-				const date = Array.isArray(result) && result.length > 0 ? result[0].date : getLocalDateInputValue();
-				setExchangeInfo({ base: selectedCurrency, date, rates, source: 'frankfurter.dev' });
-			} catch (error) {
-				console.error(error);
-				setExchangeError(t('settle.ratesFailed'));
-				setExchangeInfo(null);
-			} finally {
-				setExchangeLoading(false);
-			}
-		}
-
-		loadRates();
-	}, [trip, selectedCurrency, rateRefreshKey, t]);
-
-	const settleCalculation = useMemo(() => {
-		if (!trip || !exchangeInfo) return null;
-
-		const memberNames = new Map(trip.members.map((member) => [member.id, member.name]));
-		const settledTransfers = savedRecords.map((record) => ({
-			fromId: record.fromId,
-			toId: record.toId,
-			amount: record.amount,
-		}));
-
-		return buildSettleCalculationDetail({
-			bills: trip.bills,
-			memberNames,
-			selectedCurrency,
-			rates: exchangeInfo.rates,
-			settledTransfers,
-		});
-	}, [trip, exchangeInfo, selectedCurrency, savedRecords]);
-
-	const liveFlows = useMemo(() => settleCalculation?.flows ?? [], [settleCalculation]);
-
-	const totalOpenAmount = useMemo(() => liveFlows.reduce((sum, item) => sum + item.amount, 0), [liveFlows]);
-	const totalSettledAmount = useMemo(() => savedRecords.reduce((sum, item) => sum + item.amount, 0), [savedRecords]);
-
-	const chartSlices = useMemo(() => {
-		if (!trip || !exchangeInfo) return [];
-		const settledFlowPairs = new Set(savedRecords.map((record) => `${record.fromId}|${record.toId}`));
-		return buildNestedChartData(trip, chartOuterDim, chartInnerDim, selectedCurrency, exchangeInfo.rates, {
-			t,
-			memberNames: new Map(),
-			memberOrder: new Map(),
-			dateLocale,
-			settledFlowPairs,
-		});
-	}, [trip, chartOuterDim, chartInnerDim, selectedCurrency, exchangeInfo, savedRecords, t, dateLocale]);
-
-	const handleSettleItem = (item: FlowItem) => {
-		if (!trip) return;
-		const exchangeNotes =
-			exchangeInfo && Object.keys(exchangeInfo.rates).length > 0
-				? Object.keys(exchangeInfo.rates)
-						.map((currency) => getConversionRateText(currency, exchangeInfo.rates, selectedCurrency, t))
-						.join('；')
-				: t('settle.noRates');
-
-		const record: SettledRecord = {
-			...item,
-			id: createUniqueId(),
-			settledAt: new Date().toISOString(),
-			exchangeNotes,
-			resultCurrency: selectedCurrency,
+		if (!tripId) return;
+		void reload();
+		void loadCurrencies().then(data => setFavorites(data.selected)).catch(() => setMessage(t('currency.failed')));
+		const timer = setInterval(reload, 10000);
+		window.addEventListener('focus', reload);
+		return () => {
+			latest.current++;
+			clearInterval(timer);
+			window.removeEventListener('focus', reload);
 		};
+	}, [reload, tripId, t]);
 
-		const next = [record, ...savedRecords];
-		setSavedRecords(next);
-		saveSettledRecords(trip.id, next);
-	};
+	useEffect(() => {
+		const saved = localStorage.getItem('settle-history-' + tripId);
+		setLegacy(!!saved && saved !== '[]');
+	}, [tripId]);
 
-	const exchangeSourceLabel =
-		exchangeInfo?.source === SAME_CURRENCY_SOURCE ? t('settle.sameCurrency') : exchangeInfo?.source ?? '';
+	const state = useMemo(() => trip && ledgerState(trip), [trip]);
+	const currency = state?.active?.currency || chosen || favorites[0] || 'CNY';
+	const calculation = useMemo(() => {
+		if (!trip || !state) return null;
+		const missing = [];
+		const invalid = [];
+		const members = new Set(trip.members.map(member => member.id));
+		for (const bill of state.bills) {
+			try {
+				if (buildBillShareRows(bill).some(row => !members.has(row.owedId) || !members.has(row.payerId))) throw new Error();
+			} catch {
+				invalid.push(bill);
+				continue;
+			}
+			try {
+				convertBillAmount(bill, bill.amount, currency);
+			} catch {
+				missing.push(bill);
+			}
+		}
+		try {
+			return { invalid, missing, detail: invalid.length || missing.length ? null : calculateLedger(trip, currency) };
+		} catch {
+			return { invalid: state.bills, missing, detail: null };
+		}
+	}, [trip, state, currency]);
 
-	if (isLoading || !trip) {
-		return (
-			<AppShell tight>
-				<div className="app-empty mt-8">{t('settle.loading')}</div>
-			</AppShell>
-		);
+	const slices = useMemo(() => {
+		if (!trip || !state) return null;
+		try {
+			return buildNestedChartData(trip, outer, inner, currency, {
+				t, memberNames: new Map(), memberOrder: new Map(), dateLocale: locale, closed: state.closed,
+			});
+		} catch {
+			return null;
+		}
+	}, [trip, state, outer, inner, currency, t, locale]);
+
+	const back = <button className="app-toolbar-chip" onClick={() => router.push(tripId ? '/?tripId=' + encodeURIComponent(tripId) : '/')}>{t('settle.backToBills')}</button>;
+	if (!tripId || failure) return <AppShell tight>{back}<p role="alert">{t('settle.fetchTripFailed')}</p>
+		<button onClick={reload}>{t('account.retry')}</button></AppShell>;
+	if (!trip || trip.id !== tripId || !state || !calculation) return <AppShell tight>{t('settle.loading')}</AppShell>;
+
+	const { detail, missing, invalid } = calculation;
+	const codes = new Set([...favorites, currency, ...trip.bills.map(bill => bill.currency || 'CNY'), 'CNY', 'USD']);
+	const payments = (trip.settlements ?? []).flatMap(batch => batch.payments).reverse();
+	const revision = trip.revision;
+
+	async function submit(action: 'rates' | 'settlements', data: object) {
+		if (busy) return;
+		setBusy(true);
+		setMessage('');
+		try {
+			const response = await sessionFetch(apiPath(path + '/' + action), {
+				method: 'POST', headers: { ...getAuthHeaders(), 'Content-Type': 'application/json' },
+				body: JSON.stringify({ revision, currency, ...data }),
+			});
+			if (!response.ok) setMessage(t(response.status === 422 ? 'settle.ratesFailed' : 'bills.conflict'));
+		} catch {
+			setMessage(t('auth.error.network'));
+		} finally {
+			await reload();
+			setBusy(false);
+		}
+	}
+
+	function transfer(item: FlowItem, undo = false) {
+		const action = t(undo ? 'ledger.undo' : 'settle.settleAction');
+		if (!confirm(action + ' · ' + item.fromName + ' → ' + item.toName + ' · ' + formatAmount(item.amount, item.currency) + '?')) return;
+		void submit('settlements', undo ? { undo: item.id } : { flowId: item.id, amount: item.amount });
 	}
 
 	return (
 		<AppShell tight>
-			<header className="mb-2 flex flex-wrap items-start justify-between gap-2">
-				<div>
-					<button type="button" onClick={() => router.push(`/?tripId=${tripId}`)} className="app-label mb-1 hover:text-app-danger">
-						{t('settle.backToBills')}
-					</button>
-					<h1 className="settings-display text-xl leading-tight">{trip.name}</h1>
-					<p className="app-label mt-1">{t('settle.receipt', { currency: selectedCurrency })}</p>
-				</div>
-				<div className="flex flex-wrap items-center gap-1">
-					<select
-						value={selectedCurrency}
-						onChange={(e) => {
-							const next = e.target.value;
-							setSelectedCurrency(next);
-							if (typeof window !== 'undefined') {
-								window.localStorage.setItem(SETTLE_CURRENCY_KEY, next);
-							}
-						}}
-						className="settings-input w-auto py-1.5 text-xs"
-					>
-						{['CNY', 'JPY', 'USD', 'EUR', 'HKD', 'TWD', 'KRW'].map((code) => (
-							<option key={code} value={code}>
-								{code}
-							</option>
-						))}
+			<header className="mb-3 flex flex-wrap items-center justify-between gap-2">
+				{back}
+				<button className="app-toolbar-chip" onClick={reload}>{t('ledger.refresh')}</button>
+				<h1 className="settings-display w-full break-words text-2xl">{trip.name}</h1>
+				<label>{t('settle.receipt', { currency })}
+					<select value={currency} disabled={busy || !!state.active} onChange={event => setChosen(event.target.value)} className="settings-input ml-2 w-auto">
+						{Array.from(codes, code => <option key={code}>{code}</option>)}
 					</select>
-					<button type="button" disabled={exchangeLoading} onClick={() => setRateRefreshKey((c) => c + 1)} className="app-toolbar-chip">
-						{exchangeLoading ? t('settle.ratesLoading') : t('settle.refreshRates')}
-					</button>
-				</div>
+				</label>
 			</header>
-
-			<div className="app-summary-strip mb-2">
-				<span>
-					{t('settle.openTotal')} <strong>{formatAmount(totalOpenAmount, selectedCurrency)}</strong>
-					<span className="app-inline-tip" title={t('settle.openTotalHintTitle')}>
-						{t('settle.openTotalHint')}
-					</span>
-				</span>
-				<span>
-					{t('settle.settledTotal')} <strong>{formatAmount(totalSettledAmount, selectedCurrency)}</strong>
-				</span>
-				<span className="app-label">
-					{t('settle.pendingCount', { open: liveFlows.length, closed: savedRecords.length })}
-				</span>
+			{legacy && <p role="alert" className="mb-3 text-app-danger">{t('ledger.legacy')}</p>}
+			{state.active && <p className="mb-3">{t('ledger.deferred', { count: state.deferred })}</p>}
+			{message && <p className="text-app-danger" role="alert">{message}</p>}
+			{invalid.length > 0 && <p role="alert">{t('ledger.review')}</p>}
+			{missing.length > 0 && <p role="alert">{t('ledger.missing')}</p>}
+			{[...invalid, ...missing].map(bill => (
+				<div key={bill.id} className="app-panel mb-2 flex flex-wrap gap-2 p-3">
+					<button className="underline" onClick={() => router.push('/bills/' + bill.id + '/edit')}>{bill.name || bill.category} · {formatAmount(bill.amount, bill.currency || 'CNY')}</button>
+					{missing.includes(bill) && <button className="app-toolbar-chip" disabled={busy}
+						onClick={() => submit('rates', { billId: bill.id, target: currency })}>{t('ledger.backfill')}</button>}
+				</div>
+			))}
+			<div className="app-summary-strip mb-3">
+				<span>{t('settle.openTotal')} <strong>{detail ? formatAmount(detail.flows.reduce((sum, item) => sum + item.amount, 0), currency) : '—'}</strong></span>
+				<span>{t('settle.settledTotal')} <strong>{currencyTotals(payments)}</strong></span>
 			</div>
-
-			{exchangeError ? <p className="mb-2 text-[11px] text-app-danger">{exchangeError}</p> : null}
-
-			<section className="app-panel app-settle-results-panel overflow-hidden">
-				<div className="app-settle-results-head">
-					<div>
-						<span className="settings-mono text-[10px] uppercase tracking-[0.24em] opacity-90">{t('settle.resultsBadge')}</span>
-						<p className="mt-1 text-base font-bold leading-tight">{t('settle.results')}</p>
+			{detail && <section className="app-panel app-settle-results-panel mb-3">
+				<div className="app-settle-results-head flex-wrap">
+					<div><strong>{t('settle.results')}</strong><p className="text-xs">{t('settle.excludeSettled')}</p></div>
+					<button type="button" className="app-btn-compact p-2" onClick={() => setDetails(true)}>{t('settle.detail.button')}</button>
+				</div>
+				{!detail.flows.length && <p className="p-4">{t('settle.noFlows')}</p>}
+				{detail.flows.map(item => (
+					<div key={item.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-dashed p-3">
+						<div className="min-w-0 break-all">
+							<strong>{item.fromName} → {item.toName}</strong>
+							<p className="app-amount">{formatAmount(item.amount, currency)}</p>
+						</div>
+						<button disabled={busy} onClick={() => transfer(item)} className="settings-btn-primary min-h-11 px-4">{t('settle.settleAction')}</button>
 					</div>
-					<div className="flex flex-col items-end gap-1">
-						<button type="button" onClick={() => setIsCalculationModalOpen(true)} className="app-btn-compact px-2 py-1 text-[10px]">
-							{t('settle.detail.button')}
-						</button>
-						<span className="settings-mono text-[10px] opacity-90">{t('settle.excludeSettled')}</span>
+				))}
+				<details className="p-3 text-sm">
+					<summary>{t('bills.recorded')}</summary>
+					{state.bills.map(bill => <p key={bill.id} className="mt-2 break-words">
+						{bill.name || bill.category} · 1 {bill.currency} = {Number(convertBillAmount(bill, 1, currency).toPrecision(7))} {currency}
+						{' · '}{bill.recordedRate?.source} {bill.recordedRate?.dates[bill.currency || 'CNY']} / {bill.recordedRate?.dates[currency]}
+					</p>)}
+				</details>
+			</section>}
+			<section className="app-panel mb-3 p-3">
+				<h2 className="font-bold">{t('settle.settledSection')} · {payments.length}</h2>
+				{payments.map(item => <div key={item.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-dashed py-2">
+					<div className="break-all">{item.fromName} → {item.toName} · {formatAmount(item.amount, item.currency)}
+						<p className="text-xs">{new Date(item.settledAt).toLocaleString(locale)}</p>
 					</div>
-				</div>
-				<table className="app-data-table app-settle-results-table">
-					<thead>
-						<tr>
-							<th>{t('table.payer')}</th>
-							<th>{t('common.arrow')}</th>
-							<th>{t('table.payee')}</th>
-							<th>{t('table.amount')}</th>
-							<th>{t('table.originalCurrency')}</th>
-							<th></th>
-						</tr>
-					</thead>
-					<tbody>
-						{liveFlows.length > 0 ? (
-							liveFlows.map((item) => (
-								<tr key={item.id}>
-									<td className="font-semibold">{item.fromName}</td>
-									<td className="text-app-muted">{t('common.arrow')}</td>
-									<td className="font-semibold">{item.toName}</td>
-									<td className="app-amount text-sm">{formatAmount(item.amount, selectedCurrency)}</td>
-									<td className="text-[10px] leading-tight text-app-muted">{item.originalTotals.map((o) => `${o.currency}${o.amount.toFixed(1)}`).join(' ')}</td>
-									<td>
-										<button type="button" onClick={() => handleSettleItem(item)} className="app-btn-compact app-btn-compact-primary">
-											{t('settle.settleAction')}
-										</button>
-									</td>
-								</tr>
-							))
-						) : (
-							<tr>
-								<td colSpan={6} className="py-3 text-center text-[12px] text-app-muted">
-									{t('settle.noFlows')}
-								</td>
-							</tr>
-						)}
-					</tbody>
-				</table>
+					{(trip.isOwner || item.actor === user?.id) && (!state.active || state.active.payments.includes(item)) &&
+						<button className="settings-btn-ghost min-h-11 px-3" disabled={busy} onClick={() => transfer(item, true)}>{t('ledger.undo')}</button>}
+				</div>)}
 			</section>
-
-			<section className="app-panel app-settle-history-panel mt-2 overflow-hidden">
-				<div className="app-panel-head app-settle-history-head">
-					<span className="app-label">{t('settle.settledSection')}</span>
-					<span className="settings-mono text-[10px] text-app-muted">
-						{savedRecords.length} {t('common.recordsUnit')}
-					</span>
-				</div>
-				<table className="app-data-table">
-					<thead>
-						<tr>
-							<th>{t('table.payer')}</th>
-							<th>{t('common.arrow')}</th>
-							<th>{t('table.payee')}</th>
-							<th>{t('table.amount')}</th>
-							<th>{t('table.time')}</th>
-						</tr>
-					</thead>
-					<tbody>
-						{savedRecords.length > 0 ? (
-							savedRecords.map((record) => (
-								<tr key={record.id}>
-									<td>{record.fromName}</td>
-									<td>{t('common.arrow')}</td>
-									<td>{record.toName}</td>
-									<td className="app-amount">{formatAmount(record.amount, record.resultCurrency)}</td>
-									<td className="settings-mono text-[10px] text-app-muted">
-										{new Date(record.settledAt).toLocaleDateString(locale, { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })}
-									</td>
-								</tr>
-							))
-						) : (
-							<tr>
-								<td colSpan={5} className="py-3 text-center text-[12px] text-app-muted">
-									{t('settle.noSettledRecords')}
-								</td>
-							</tr>
-						)}
-					</tbody>
-				</table>
-			</section>
-
-			<SettleSpendingChart
-				slices={chartSlices}
-				outerDim={chartOuterDim}
-				innerDim={chartInnerDim}
-				onOuterDimChange={setChartOuterDim}
-				onInnerDimChange={setChartInnerDim}
-				currency={selectedCurrency}
-			/>
-
-			{exchangeInfo ? (
-				<div className="mt-2 settings-mono text-[10px] leading-relaxed text-app-muted">
-					{t('settle.ratesMeta', { source: exchangeSourceLabel, date: exchangeInfo.date })}
-					{Object.keys(exchangeInfo.rates).length > 0
-						? ` · ${Object.keys(exchangeInfo.rates)
-								.map((c) => getConversionRateText(c, exchangeInfo.rates, selectedCurrency, t))
-								.join(' · ')}`
-						: t('settle.ratesSameCurrency')}
-				</div>
-			) : null}
-
-			<SettleCalculationModal isOpen={isCalculationModalOpen} onClose={() => setIsCalculationModalOpen(false)} detail={settleCalculation} />
-
-			<div className="settings-barcode mt-3 rounded-sm" aria-hidden />
+			{slices ? <SettleSpendingChart slices={slices} outerDim={outer} innerDim={inner} onOuterDimChange={setOuter}
+				onInnerDimChange={setInner} currency={currency} /> : <p>{t('ledger.chartUnavailable')}</p>}
+			<SettleCalculationModal isOpen={details && !!detail} onClose={() => setDetails(false)} detail={detail} />
 		</AppShell>
 	);
 }
 
 export default function SettlePage() {
-	return (
-		<Suspense fallback={<SettlePageLoading />}>
-			<SettlePageContent />
-		</Suspense>
-	);
+	return <Suspense><SettlePageContent /></Suspense>;
 }
