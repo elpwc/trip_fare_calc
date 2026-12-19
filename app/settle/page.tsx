@@ -119,7 +119,7 @@ function SettlePageContent() {
 		if (!trip || !state) return null;
 		try {
 			return buildNestedChartData(trip, outer, inner, currency, {
-				t, memberNames: new Map(), memberOrder: new Map(), dateLocale: locale, closed: state.closed,
+				t, memberNames: new Map(), memberOrder: new Map(), dateLocale: locale, closed: state.closed, inProgress: new Set(state.active?.billIds ?? []),
 			});
 		} catch {
 			return null;
@@ -154,10 +154,10 @@ function SettlePageContent() {
 		}
 	}
 
-	function transfer(item: FlowItem, undo = false) {
-		const action = t(undo ? 'ledger.undo' : 'settle.settleAction');
-		if (!confirm(action + ' · ' + item.fromName + ' → ' + item.toName + ' · ' + formatAmount(item.amount, item.currency) + '?')) return;
-		void submit('settlements', undo ? { undo: item.id } : { flowId: item.id, amount: item.amount });
+	function transfer(item: FlowItem, undo = false, amount = item.amount) {
+		const action = t(undo ? 'ledger.undo' : amount < item.amount ? 'ledger.partial' : 'settle.settleAction');
+		if (!confirm(action + ' · ' + item.fromName + ' → ' + item.toName + ' · ' + formatAmount(amount, item.currency) + '?')) return;
+		void submit('settlements', undo ? { undo: item.id } : { flowId: item.id, amount });
 	}
 
 	return (
@@ -215,6 +215,19 @@ function SettlePageContent() {
 							<p className="app-amount">{formatAmount(item.amount, currency)}</p>
 						</div>
 						<button disabled={busy} onClick={() => transfer(item)} className="settings-btn-primary min-h-11 px-4">{t('settle.settleAction')}</button>
+						{item.amount > 0.01 && <details key={revision + currency} className="w-full">
+							<summary className="cursor-pointer py-2 text-sm underline">{t('ledger.partial')}</summary>
+							<form className="flex flex-wrap items-end gap-2" onSubmit={event => {
+								event.preventDefault();
+								transfer(item, false, Number(new FormData(event.currentTarget).get('paid')));
+							}}>
+								<label className="min-w-0 flex-1">{currency}
+									<input className="settings-input" type="number" name="paid" step="0.01" min="0.01"
+										max={(item.amount - 0.01).toFixed(2)} required />
+								</label>
+								<button className="app-toolbar-chip min-h-11" disabled={busy}>{t('common.save')}</button>
+							</form>
+						</details>}
 					</div>
 				))}
 				<details className="p-3 text-sm">

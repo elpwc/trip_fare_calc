@@ -617,7 +617,7 @@ export const zhCN = {
 	'bills.conflict': "账本已变化，请刷新核对。已核销账单请先撤销结清。",
 	'bills.recorded': "记录时汇率",
 	'bills.manual': "手动指定兑人民币汇率（可选）",
-	'bills.partialReview': "请核对部分偿还的剩余金额后，改为未偿还或已结清。",
+	'bills.partialReview': "旧记录缺少还款金额。请核对后选择已结清，或改为未偿还并在结算页登记实际还款。",
 	'ledger.refresh': "刷新账本",
 	'ledger.undo': "撤销结清",
 	'ledger.deferred': "本批次币种已锁定。另有 {count} 笔将在本批次结清后处理。",
@@ -629,6 +629,8 @@ export const zhCN = {
 	'home.memberError': "无法更改成员，请确认成员有效，且未被账单引用。",
 	'bills.locked': "这笔账单已参与结清。到结算页撤销相关转账后才能编辑。",
 	'ledger.tooSmall': "有往来换算后不足 0.005，无法用两位小数结清。请选择原币或面值更小的币种。",
+	'ledger.partial': "记录部分还款",
+	'ledger.inProgress': "结清中（整批支出）",
 } as const;
 
 export type ZhCNMessages = typeof zhCN;

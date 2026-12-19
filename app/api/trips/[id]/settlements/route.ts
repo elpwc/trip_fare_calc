@@ -1,5 +1,6 @@
 import { getUserId } from '@/src/lib/jwt';
 import { WORLD_CURRENCIES } from '@/src/utils/currencies';
+import { validMoney } from '@/src/utils/bill-split';
 import { calculateLedger, ledgerState } from '@/src/utils/settle-flows';
 import type { Settlement, Trip } from '@/src/types';
 import { getTripAccess, fetchTripWithDetails, formatTripResponse } from '@/lib/trip-access';
@@ -30,14 +31,14 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 		if (!WORLD_CURRENCIES.includes(currency)) return conflict();
 		try {
 			const result = calculateLedger(trip, currency);
-			const payment = result.flows.find(flow => flow.id === flowId && flow.amount === amount);
-			if (!payment) return conflict();
+			const payment = result.flows.find(flow => flow.id === flowId);
+			if (!payment || !validMoney(amount) || amount <= 0 || amount > payment.amount) return conflict();
 			const batch: Settlement = active ?? {
 				id: crypto.randomUUID(), currency, billIds: bills.map(bill => bill.id), payments: [], complete: false,
 			};
 			if (!active) batches.push(batch);
-			batch.payments.push({ ...payment, id: crypto.randomUUID(), settledAt: new Date().toISOString(), actor: userId });
-			batch.complete = result.flows.length === 1;
+			batch.payments.push({ ...payment, amount, id: crypto.randomUUID(), settledAt: new Date().toISOString(), actor: userId });
+			batch.complete = result.flows.length === 1 && amount === payment.amount;
 		} catch {
 			return conflict();
 		}

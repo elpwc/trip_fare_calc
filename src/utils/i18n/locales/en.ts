@@ -617,7 +617,7 @@ export const en = {
 	'bills.conflict': "Ledger changed. Reload and review. Undo related payments before editing.",
 	'bills.recorded': "Rate at entry",
 	'bills.manual': "Override rate in CNY (optional)",
-	'bills.partialReview': "Review the remaining balance and mark as outstanding or settled.",
+	'bills.partialReview': "The original payment amount is unknown. Verify the bill, then mark it paid or record the actual payment in Settlement.",
 	'ledger.refresh': "Reload ledger",
 	'ledger.undo': "Undo payment",
 	'ledger.deferred': "Currency locked until this batch is paid. {count} later bills queued.",
@@ -629,4 +629,6 @@ export const en = {
 	'home.memberError': "Check membership and linked bills before changing participants.",
 	'bills.locked': "This bill is locked. Undo its payments in Settlement to edit it.",
 	'ledger.tooSmall': "A debt rounds to zero in this currency. Choose the original currency or one with a smaller unit.",
+	'ledger.partial': "Record partial payment",
+	'ledger.inProgress': "In progress (batch expenses)",
 } as const satisfies Record<keyof typeof import('./zh-CN').zhCN, string>;

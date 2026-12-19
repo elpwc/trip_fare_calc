@@ -617,7 +617,7 @@ export const ja = {
 	'bills.conflict': "再読み込みしてください。精算済みの場合は先に精算を取り消してください。",
 	'bills.recorded': "記録時のレート",
 	'bills.manual': "人民元レートを手動指定（任意）",
-	'bills.partialReview': "残額を確認し、未返済または精算済みを選択してください。",
+	'bills.partialReview': "過去の返済額が不明です。確認のうえ精算済みにするか、未返済に戻して精算画面で返済額を登録してください。",
 	'ledger.refresh': "再読込",
 	'ledger.undo': "精算を取り消す",
 	'ledger.deferred': "精算中は通貨を固定します。次の明細：{count}件。",
@@ -629,4 +629,6 @@ export const ja = {
 	'home.memberError': "参加者と関連する明細を確認してください。",
 	'bills.locked': "精算に含まれています。編集するには精算画面で送金を取り消してください。",
 	'ledger.tooSmall': "換算後にゼロになる債務があります。元の通貨か単位の小さい通貨を選んでください。",
+	'ledger.partial': "一部返済を記録",
+	'ledger.inProgress': "精算中（対象の支出）",
 } as const;

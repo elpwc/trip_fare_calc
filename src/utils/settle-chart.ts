@@ -54,6 +54,7 @@ export const MEMBER_CHART_COLORS = ['#2a9d8f', '#e85d4c', '#6366f1', '#f59e0b', 
 
 const STATUS_COLORS: Record<string, string> = {
 	settled: '#2a9d8f',
+	partial: '#f59e0b',
 	unsettled: '#e85d4c',
 };
 
@@ -63,7 +64,7 @@ type BillRow = {
 	owedId: string;
 	category: string;
 	dateKey: string;
-	statusKey: 'settled' | 'unsettled';
+	statusKey: 'settled' | 'unsettled' | 'partial';
 };
 
 type LabelContext = {
@@ -72,9 +73,10 @@ type LabelContext = {
 	memberOrder: Map<string, number>;
 	dateLocale: string;
 	closed: Set<string>;
+	inProgress: Set<string>;
 };
 
-function expandBill(bill: Bill, selectedCurrency: string, closed: Set<string>): BillRow[] {
+function expandBill(bill: Bill, selectedCurrency: string, { closed, inProgress }: LabelContext): BillRow[] {
 	const dateKey = getLocalDateInputValue(new Date(bill.createdAt));
 	return storedShares(bill)
 		.map(share => ({ ...share, owedId: share.friendId, payerId: bill.payerId }))
@@ -85,7 +87,7 @@ function expandBill(bill: Bill, selectedCurrency: string, closed: Set<string>): 
 			owedId: row.owedId,
 			category: bill.category || '其他',
 			dateKey,
-			statusKey: bill.status === 'SETTLED' || closed.has(bill.id) || row.owedId === row.payerId ? 'settled' : 'unsettled',
+			statusKey: bill.status === 'SETTLED' || closed.has(bill.id) || row.owedId === row.payerId ? 'settled' : inProgress.has(bill.id) ? 'partial' : 'unsettled',
 		}));
 }
 
@@ -116,6 +118,7 @@ function resolveLabel(key: string, dimension: ChartDimension, ctx: LabelContext)
 		case 'date':
 			return new Date(`${key}T12:00:00`).toLocaleDateString(ctx.dateLocale, { month: '2-digit', day: '2-digit' });
 		case 'status':
+			if (key === 'partial') return ctx.t('ledger.inProgress');
 			return key === 'settled' ? ctx.t('settle.chartStatusSettled') : ctx.t('settle.chartStatusUnsettled');
 	}
 }
@@ -155,7 +158,7 @@ export function buildNestedChartData(
 
 	trip.bills.forEach((bill) => {
 		if (bill.status === 'UNPAID') return;
-		expandBill(bill, selectedCurrency, ctx.closed).forEach((row) => {
+		expandBill(bill, selectedCurrency, ctx).forEach((row) => {
 			const outerKey = rowDimensionKey(row, outerDim);
 			const innerKey = rowDimensionKey(row, innerDim);
 			const outerMap = nested.get(outerKey) ?? new Map<string, number>();
