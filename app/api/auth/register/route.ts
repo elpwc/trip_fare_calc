@@ -1,35 +1,27 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import bcrypt from 'bcryptjs';
-import jwt from 'jsonwebtoken';
-import { getJwtSecret } from '@/src/lib/jwt';
+import { normalizeEmail, validPassword, verifyCode } from '@/lib/verification';
+import { createToken, getJwtSecret } from '@/src/lib/jwt';
 
 export async function POST(request: NextRequest) {
   try {
-    const { email, name, password, code } = await request.json();
+    getJwtSecret();
+    const input = await request.json();
+    const email = normalizeEmail(input.email);
+    const name = typeof input.name === 'string' ? input.name.trim() : '';
+    const { password, code } = input;
 
     if (!email || !name || !password || !code) {
       return NextResponse.json({ error: 'All fields required' }, { status: 400 });
     }
 
-    if (password.length < 6) {
+    if (!validPassword(password)) {
       return NextResponse.json({ error: 'Password must be at least 6 characters' }, { status: 400 });
     }
 
-    const verification = await prisma.emailVerification.findUnique({
-      where: { email },
-    });
-
-    if (!verification || verification.token !== code) {
-      return NextResponse.json({ error: 'Invalid verification code' }, { status: 400 });
-    }
-
-    if (verification.expiresAt < new Date()) {
-      await prisma.emailVerification.delete({
-        where: { email },
-      });
-      return NextResponse.json({ error: 'Verification code expired' }, { status: 400 });
-    }
+    const verification = await verifyCode(email, code, 'register');
+    if (!verification) return NextResponse.json({ error: 'Invalid verification code' }, { status: 400 });
 
     const existingUser = await prisma.user.findUnique({
       where: { email },
@@ -42,6 +34,8 @@ export async function POST(request: NextRequest) {
     const passwordHash = await bcrypt.hash(password, 10);
 
     const user = await prisma.$transaction(async (tx) => {
+      const consumed = await tx.emailVerification.deleteMany({ where: verification });
+      if (!consumed.count) return null;
       const createdUser = await tx.user.create({
         data: {
           email,
@@ -61,15 +55,8 @@ export async function POST(request: NextRequest) {
       return createdUser;
     });
 
-    await prisma.emailVerification.delete({
-      where: { email },
-    });
-
-    const token = jwt.sign(
-      { userId: user.id, email: user.email },
-      getJwtSecret(),
-      { expiresIn: '7d' }
-    );
+    if (!user) return NextResponse.json({ error: 'Invalid verification code' }, { status: 400 });
+    const token = createToken(user);
 
     return NextResponse.json({
       message: 'User registered successfully',

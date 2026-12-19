@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
-import { verifyJwtToken } from '@/src/lib/jwt';
+import { getUserId } from '@/src/lib/jwt';
 import { getTripAccess, formatTripMemberForViewer } from '@/lib/trip-access';
 import { notifyTripBillChange } from '@/lib/trip-realtime';
 import { isSharesBalanced, roundMoney } from '@/src/utils/bill-split';
@@ -26,17 +26,6 @@ type BillUpdateRequestBody = {
   latitude?: number | null;
   longitude?: number | null;
 };
-
-function getUserId(request: NextRequest): string | null {
-  const authHeader = request.headers.get('authorization');
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    return null;
-  }
-
-  const token = authHeader.substring(7);
-  const decoded = verifyJwtToken(token);
-  return decoded?.userId || null;
-}
 
 function normalizeOwedShares(body: BillUpdateRequestBody) {
   const billAmount = roundMoney(Number(body.amount));
@@ -103,7 +92,7 @@ async function canAccessBill(userId: string, billId: string) {
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   try {
-    const userId = getUserId(request);
+    const userId = await getUserId(request);
     if (!userId) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
@@ -133,7 +122,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   try {
-    const userId = getUserId(request);
+    const userId = await getUserId(request);
     if (!userId) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }

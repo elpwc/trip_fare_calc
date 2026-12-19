@@ -1,13 +1,19 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import nodemailer from 'nodemailer';
+import bcrypt from 'bcryptjs';
+import { getJwtSecret, getUserId } from '@/src/lib/jwt';
+import { normalizeEmail } from '@/lib/verification';
 import crypto from 'crypto';
 
 export async function POST(request: NextRequest) {
 	try {
-		const { email } = await request.json();
-
-		if (!email || !email.includes('@')) {
+		getJwtSecret();
+		const input = await request.json();
+		const email = normalizeEmail(input.email);
+		const userId = input.changeEmail ? await getUserId(request) : null;
+		if (input.changeEmail && !userId) return NextResponse.json({ error: 'Invalid token' }, { status: 401 });
+		if (!email) {
 			return NextResponse.json({ error: 'Invalid email' }, { status: 400 });
 		}
 
@@ -20,25 +26,19 @@ export async function POST(request: NextRequest) {
 			return NextResponse.json({ error: 'Email already registered' }, { status: 400 });
 		}
 
-		// 生成 6 位验证码
-		const code = String(Math.floor(100000 + Math.random() * 900000));
-		const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24小时后过期
+		const previous = await prisma.emailVerification.findUnique({ where: { email } });
+		const cooldown = NextResponse.json({ error: 'Code recently sent' }, { status: 429 });
+		if (previous && Date.now() - previous.createdAt.getTime() < 60000) return cooldown;
+		const code = String(crypto.randomInt(100000, 1000000));
+		const token = await bcrypt.hash((userId ?? 'register') + ':' + code, 10);
+		const data = { email, token, attempts: 0, createdAt: new Date(), expiresAt: new Date(Date.now() + 600000) };
+		if (previous) {
+			const updated = await prisma.emailVerification.updateMany({ where: { id: previous.id, token: previous.token }, data });
+			if (!updated.count) return cooldown;
+		} else {
+			await prisma.emailVerification.create({ data });
+		}
 
-		// 删除旧的验证记录
-		await prisma.emailVerification.deleteMany({
-			where: { email },
-		});
-
-		// 创建新的验证记录
-		await prisma.emailVerification.create({
-			data: {
-				email,
-				token: code,
-				expiresAt,
-			},
-		});
-
-		// 发送验证码邮件
 		const port = parseInt(process.env.EMAIL_PORT || '587', 10);
 		const secure = process.env.EMAIL_SECURE ? process.env.EMAIL_SECURE === 'true' : port === 465;
 		const transporter = nodemailer.createTransport({
@@ -49,9 +49,7 @@ export async function POST(request: NextRequest) {
 				user: process.env.EMAIL_USER,
 				pass: process.env.EMAIL_PASS,
 			},
-			tls: {
-				rejectUnauthorized: false,
-			},
+			requireTLS: !secure,
 			connectionTimeout: 30000,
 			greetingTimeout: 30000,
 			socketTimeout: 30000,
@@ -68,8 +66,17 @@ export async function POST(request: NextRequest) {
 			html: `
         <p>您的验证码为：</p>
         <p style="font-size: 24px; font-weight: bold;">${code}</p>
-        <p>该验证码 24 小时内有效。</p>
+        <p>该验证码 10 分钟内有效。</p>
       `,
+		}).catch(async error => {
+			if (previous) {
+				await prisma.emailVerification.updateMany({ where: { email, token }, data: {
+					token: previous.token, expiresAt: previous.expiresAt, attempts: previous.attempts,
+				} });
+			} else {
+				await prisma.emailVerification.deleteMany({ where: { email, token } });
+			}
+			throw error;
 		});
 
 		return NextResponse.json({ message: 'Verification code sent' });

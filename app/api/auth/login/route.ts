@@ -1,20 +1,19 @@
 import { NextRequest, NextResponse } from 'next/server';
 import bcrypt from 'bcryptjs';
-import jwt from 'jsonwebtoken';
 import prisma from '@/lib/prisma';
-import { getJwtSecret } from '@/src/lib/jwt';
+import { createToken } from '@/src/lib/jwt';
 
 export async function POST(request: NextRequest) {
   try {
     const { email, password } = await request.json();
 
-    if (!email || !password) {
+    if (typeof email !== 'string' || typeof password !== 'string' || !email.trim() || !password) {
       return NextResponse.json({ error: 'Email and password required' }, { status: 400 });
     }
 
     // 查找用户
     const user = await prisma.user.findUnique({
-      where: { email },
+      where: { email: email.trim().toLowerCase(), isDeleted: false },
     });
 
     if (!user) {
@@ -28,11 +27,7 @@ export async function POST(request: NextRequest) {
     }
 
     // 生成JWT token
-    const token = jwt.sign(
-      { userId: user.id, email: user.email },
-      getJwtSecret(),
-      { expiresIn: '7d' }
-    );
+    const token = createToken(user);
 
     return NextResponse.json({
       message: 'Login successful',

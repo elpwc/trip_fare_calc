@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server';
-import { verifyJwtToken } from '@/src/lib/jwt';
+import { getUserId } from '@/src/lib/jwt';
 import { getTripAccess } from '@/lib/trip-access';
 import { subscribeTripEvents } from '@/lib/trip-realtime';
 import type { TripBillEvent } from '@/src/types/trip-realtime';
@@ -7,15 +7,8 @@ import type { TripBillEvent } from '@/src/types/trip-realtime';
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
-function getUserId(request: NextRequest): string | null {
-	const authHeader = request.headers.get('authorization');
-	if (!authHeader?.startsWith('Bearer ')) return null;
-	const decoded = verifyJwtToken(authHeader.slice(7));
-	return decoded?.userId ?? null;
-}
-
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-	const userId = getUserId(request);
+	const userId = await getUserId(request);
 	if (!userId) {
 		return new Response('Unauthorized', { status: 401 });
 	}

@@ -1,18 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import bcrypt from 'bcryptjs';
 import prisma from '@/lib/prisma';
-import { verifyJwtToken } from '@/src/lib/jwt';
+import { getUserId } from '@/src/lib/jwt';
 import { fetchTripWithDetails, formatTripResponse, grantTripAccess } from '@/lib/trip-access';
-
-function getUserId(request: NextRequest): string | null {
-  const authHeader = request.headers.get('authorization');
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    return null;
-  }
-  const token = authHeader.substring(7);
-  const decoded = verifyJwtToken(token);
-  return decoded?.userId || null;
-}
 
 async function verifySharePassword(token: string, password: string) {
   const share = await prisma.tripShare.findUnique({
@@ -55,7 +45,7 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Trip not found' }, { status: 404 });
     }
 
-    const userId = getUserId(request);
+    const userId = await getUserId(request);
     const viewerId = userId ?? '';
 
     return NextResponse.json({
@@ -76,7 +66,7 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const userId = getUserId(request);
+    const userId = await getUserId(request);
     if (!userId) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
