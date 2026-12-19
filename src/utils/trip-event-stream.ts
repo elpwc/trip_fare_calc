@@ -1,3 +1,4 @@
+import { sessionFetch } from '@/src/utils/session-fetch';
 import { apiPath } from '@/src/config/paths';
 import { getAuthHeaders } from '@/src/utils/auth';
 import type { TripBillEvent } from '@/src/types/trip-realtime';
@@ -22,7 +23,7 @@ export async function connectTripEventStream(
 	signal: AbortSignal,
 	onEvent: (event: TripBillEvent) => void,
 ): Promise<void> {
-	const response = await fetch(apiPath(`/api/trips/${tripId}/events`), {
+	const response = await sessionFetch(apiPath(`/api/trips/${tripId}/events`), {
 		headers: getAuthHeaders(),
 		signal,
 	});

@@ -1,5 +1,6 @@
 'use client';
 
+import { sessionFetch } from '@/src/utils/session-fetch';
 import { useMemo, useState, useEffect, useCallback, useRef } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Modal } from '@/src/components/Modal';
@@ -79,7 +80,7 @@ export default function HomePage() {
 
 	const fetchTrips = useCallback(async () => {
 		try {
-			const response = await fetch(apiPath('/api/trips'), {
+			const response = await sessionFetch(apiPath('/api/trips'), {
 				headers: getAuthHeaders(),
 			});
 			if (response.ok) {
@@ -95,7 +96,7 @@ export default function HomePage() {
 
 	const fetchFriends = async () => {
 		try {
-			const response = await fetch(apiPath('/api/friends'), {
+			const response = await sessionFetch(apiPath('/api/friends'), {
 				headers: getAuthHeaders(),
 			});
 			if (response.ok) {
@@ -207,7 +208,7 @@ export default function HomePage() {
 		setNewTripNameError('');
 
 		try {
-			const response = await fetch(apiPath('/api/trips'), {
+			const response = await sessionFetch(apiPath('/api/trips'), {
 				method: 'POST',
 				headers: {
 					...getAuthHeaders(),
@@ -233,7 +234,7 @@ export default function HomePage() {
 
 				// Add selected friends to the trip
 				for (const friendId of selectedFriendsForTrip) {
-					await fetch(apiPath(`/api/trips/${newTrip.id}/members`), {
+					await sessionFetch(apiPath(`/api/trips/${newTrip.id}/members`), {
 						method: 'POST',
 						headers: {
 							...getAuthHeaders(),
@@ -258,7 +259,7 @@ export default function HomePage() {
 
 		try {
 			for (const friendId of selectedFriendsForTrip) {
-				await fetch(apiPath(`/api/trips/${currentTrip.id}/members`), {
+				await sessionFetch(apiPath(`/api/trips/${currentTrip.id}/members`), {
 					method: 'POST',
 					headers: {
 						...getAuthHeaders(),
@@ -279,7 +280,7 @@ export default function HomePage() {
 		if (!currentTrip || !selectedMember) return;
 
 		try {
-			await fetch(apiPath(`/api/trips/${currentTrip.id}/members`), {
+			await sessionFetch(apiPath(`/api/trips/${currentTrip.id}/members`), {
 				method: 'DELETE',
 				headers: {
 					...getAuthHeaders(),
@@ -308,7 +309,7 @@ export default function HomePage() {
 		setEditTripNameError('');
 
 		try {
-			const response = await fetch(apiPath(`/api/trips/${currentTrip.id}`), {
+			const response = await sessionFetch(apiPath(`/api/trips/${currentTrip.id}`), {
 				method: 'PATCH',
 				headers: {
 					...getAuthHeaders(),
@@ -328,7 +329,7 @@ export default function HomePage() {
 
 	const fetchShareInfo = async (tripId: string) => {
 		try {
-			const response = await fetch(apiPath(`/api/trips/${tripId}/share`), {
+			const response = await sessionFetch(apiPath(`/api/trips/${tripId}/share`), {
 				headers: getAuthHeaders(),
 			});
 			if (!response.ok) {
@@ -370,7 +371,7 @@ export default function HomePage() {
 		setIsSharing(true);
 		setShareMessage('');
 		try {
-			const response = await fetch(apiPath(`/api/trips/${currentTrip.id}/share`), {
+			const response = await sessionFetch(apiPath(`/api/trips/${currentTrip.id}/share`), {
 				method: 'DELETE',
 				headers: getAuthHeaders(),
 			});
@@ -395,7 +396,7 @@ export default function HomePage() {
 		if (!currentTrip) return;
 		setIsCollaboratorBusy(true);
 		try {
-			const response = await fetch(apiPath(`/api/trips/${currentTrip.id}/collaborators`), {
+			const response = await sessionFetch(apiPath(`/api/trips/${currentTrip.id}/collaborators`), {
 				method: 'DELETE',
 				headers: {
 					...getAuthHeaders(),
@@ -417,7 +418,7 @@ export default function HomePage() {
 		if (!currentTrip) return;
 		setIsCollaboratorBusy(true);
 		try {
-			const response = await fetch(apiPath(`/api/trips/${currentTrip.id}/collaborators`), {
+			const response = await sessionFetch(apiPath(`/api/trips/${currentTrip.id}/collaborators`), {
 				method: 'POST',
 				headers: {
 					...getAuthHeaders(),
@@ -439,7 +440,7 @@ export default function HomePage() {
 		if (!currentTrip) return;
 		setIsCollaboratorBusy(true);
 		try {
-			const response = await fetch(apiPath(`/api/trips/${currentTrip.id}/collaborators/history`), {
+			const response = await sessionFetch(apiPath(`/api/trips/${currentTrip.id}/collaborators/history`), {
 				method: 'DELETE',
 				headers: {
 					...getAuthHeaders(),
@@ -468,7 +469,7 @@ export default function HomePage() {
 		setShareMessage('');
 
 		try {
-			const response = await fetch(apiPath(`/api/trips/${currentTrip.id}/share`), {
+			const response = await sessionFetch(apiPath(`/api/trips/${currentTrip.id}/share`), {
 				method: 'POST',
 				headers: {
 					...getAuthHeaders(),
@@ -508,7 +509,7 @@ export default function HomePage() {
 		if (!currentTrip) return;
 
 		try {
-			const response = await fetch(apiPath(`/api/trips/${currentTrip.id}`), {
+			const response = await sessionFetch(apiPath(`/api/trips/${currentTrip.id}`), {
 				method: 'DELETE',
 				headers: getAuthHeaders(),
 			});

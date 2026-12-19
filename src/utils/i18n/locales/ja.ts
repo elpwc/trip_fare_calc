@@ -405,7 +405,7 @@ export const ja = {
 	'user.verificationCode': '認証コード',
 	'user.codePlaceholder': '認証コードを入力',
 	'user.sendCode': '送信',
-	'user.codeValidHint': '24時間有効',
+	'user.codeValidHint': "有効期限10分、再送は60秒後です。",
 	'user.username': 'ユーザー名',
 	'user.password': 'パスワード',
 	'user.confirmPassword': 'パスワード確認',
@@ -606,4 +606,7 @@ export const ja = {
 
 	'user.guideLink': '各機能の説明書',
 	'user.guideDesc': '作成から精算までの流れと各機能の詳しい説明',
+	'user.cooldown': "しばらく待ってから再送してください",
+	'account.expired': "再度ログインしてください。",
+	'account.retry': "再試行",
 } as const;

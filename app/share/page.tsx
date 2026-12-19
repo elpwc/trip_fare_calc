@@ -1,6 +1,7 @@
 'use client';
 
-import { Suspense, useEffect, useState } from 'react';
+import { sessionFetch } from '@/src/utils/session-fetch';
+import { Suspense, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import AppShell from '@/src/components/layout/AppShell';
@@ -43,18 +44,15 @@ function SharePageContent() {
 	const [trip, setTrip] = useState<SharedTrip | null>(null);
 	const [joinMessage, setJoinMessage] = useState('');
 
-	useEffect(() => {
-		if (!token) {
-			setPasswordError(t('share.invalidLink'));
-			setIsPasswordModalOpen(false);
-		}
-	}, [token, t]);
+
 
 	const loadSharedTrip = async (inputPassword: string) => {
 		if (!token) return null;
 
-		const response = await fetch(apiPath(`/api/share?token=${encodeURIComponent(token)}&password=${encodeURIComponent(inputPassword)}`), {
-			headers: getAuthHeaders(),
+		const response = await sessionFetch(apiPath('/api/share'), {
+			method: 'POST',
+			headers: { ...getAuthHeaders(), 'Content-Type': 'application/json' },
+			body: JSON.stringify({ token, password: inputPassword, readOnly: true }),
 		});
 
 		const data = await response.json();
@@ -98,7 +96,7 @@ function SharePageContent() {
 		setJoinMessage('');
 
 		try {
-			const response = await fetch(apiPath('/api/share'), {
+			const response = await sessionFetch(apiPath('/api/share'), {
 				method: 'POST',
 				headers: {
 					...getAuthHeaders(),
@@ -140,7 +138,7 @@ function SharePageContent() {
 			{trip && !user ? (
 				<div className="text-app-danger mb-2 border-2 border-[#e85d4c] bg-[#e85d4c]/10 px-2 py-1.5 text-center text-[11px] font-semibold">
 					{t('share.loginBanner')}
-					<Link href="/user" className="ml-2 underline">
+					<Link href={'/user?auth=login&invite=' + encodeURIComponent(token)} className="ml-2 underline">
 						{t('share.goLogin')}
 					</Link>
 				</div>
@@ -237,7 +235,7 @@ function SharePageContent() {
 					<p className="modal-hint">{t('share.passwordHint')}</p>
 					<div className="modal-field">
 						<label className="app-label">{t('share.passwordPlaceholder')}</label>
-						<input type="text" value={password} onChange={(e) => setPassword(e.target.value)} placeholder={t('share.passwordPlaceholder')} className="settings-input py-2 text-sm" />
+						<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder={t('share.passwordPlaceholder')} className="settings-input py-2 text-sm" />
 					</div>
 					{passwordError ? <p className="modal-message modal-message-error">{passwordError}</p> : null}
 				</div>

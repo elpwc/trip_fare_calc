@@ -405,7 +405,7 @@ export const zhCN = {
 	'user.verificationCode': '验证码',
 	'user.codePlaceholder': '请输入验证码',
 	'user.sendCode': '发送',
-	'user.codeValidHint': '24 小时内有效',
+	'user.codeValidHint': "10 分钟有效，60 秒后可重发",
 	'user.username': '用户名',
 	'user.password': '密码',
 	'user.confirmPassword': '确认密码',
@@ -606,6 +606,9 @@ export const zhCN = {
 
 	'user.guideLink': '各个功能说明书',
 	'user.guideDesc': '从新建旅行到结算的完整流程与各功能详解',
+	'user.cooldown': "请稍后再发送验证码",
+	'account.expired': "登录已失效，请重新登录",
+	'account.retry': "重试",
 } as const;
 
 export type ZhCNMessages = typeof zhCN;

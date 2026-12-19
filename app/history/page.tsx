@@ -1,5 +1,6 @@
 'use client';
 
+import { sessionFetch } from '@/src/utils/session-fetch';
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import AppShell from '@/src/components/layout/AppShell';
@@ -34,7 +35,7 @@ export default function HistoryPage() {
 
   const fetchTrips = async () => {
     try {
-      const response = await fetch(apiPath('/api/trips'), { headers: getAuthHeaders() });
+      const response = await sessionFetch(apiPath('/api/trips'), { headers: getAuthHeaders() });
       if (response.ok) setTrips(await response.json());
     } catch (error) {
       console.error('Failed to load trips:', error);

@@ -26,11 +26,8 @@ async function verifySharePassword(token: string, password: string) {
   return share;
 }
 
-export async function GET(request: NextRequest) {
+async function preview(request: NextRequest, token: string, password: string) {
   try {
-    const token = request.nextUrl.searchParams.get('token');
-    const password = request.nextUrl.searchParams.get('password');
-
     if (!token || !password) {
       return NextResponse.json({ error: 'Token and password are required' }, { status: 400 });
     }
@@ -66,12 +63,13 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
+    const { token, password, readOnly } = await request.json();
+    if (readOnly) return preview(request, token, password);
     const userId = await getUserId(request);
     if (!userId) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const { token, password } = await request.json();
 
     if (!token || !password) {
       return NextResponse.json({ error: 'Token and password are required' }, { status: 400 });

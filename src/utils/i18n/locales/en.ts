@@ -405,7 +405,7 @@ export const en = {
 	'user.verificationCode': 'Verification Code',
 	'user.codePlaceholder': 'Enter verification code',
 	'user.sendCode': 'Send',
-	'user.codeValidHint': 'Valid for 24 hours',
+	'user.codeValidHint': "Valid for 10 minutes. Resend after 60 seconds.",
 	'user.username': 'Username',
 	'user.password': 'Password',
 	'user.confirmPassword': 'Confirm Password',

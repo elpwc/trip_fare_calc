@@ -1,5 +1,6 @@
 'use client';
 
+import { sessionFetch } from '@/src/utils/session-fetch';
 import { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Modal } from '@/src/components/Modal';
@@ -155,7 +156,7 @@ function NewBillPageContent({ billId }: { billId?: string } = {}) {
 
 	const fetchBill = async () => {
 		try {
-			const response = await fetch(apiPath(`/api/bills/${billId}`), {
+			const response = await sessionFetch(apiPath(`/api/bills/${billId}`), {
 				headers: getAuthHeaders(),
 			});
 
@@ -209,7 +210,7 @@ function NewBillPageContent({ billId }: { billId?: string } = {}) {
 
 	const fetchTripsAndFriends = async () => {
 		try {
-			const response = await fetch(apiPath('/api/trips'), {
+			const response = await sessionFetch(apiPath('/api/trips'), {
 				headers: getAuthHeaders(),
 			});
 			if (response.ok) {
@@ -376,7 +377,7 @@ function NewBillPageContent({ billId }: { billId?: string } = {}) {
 
 			const url = billId ? apiPath(`/api/bills/${billId}`) : apiPath('/api/bills');
 			const method = billId ? 'PATCH' : 'POST';
-			const response = await fetch(url, {
+			const response = await sessionFetch(url, {
 				method,
 				headers: {
 					...getAuthHeaders(),

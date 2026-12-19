@@ -20,6 +20,7 @@ const AUTH_ERROR_I18N: Record<string, MessageKey> = {
 	'Invalid verification code': 'auth.error.invalidVerificationCode',
 	'Verification code expired': 'auth.error.verificationCodeExpired',
 	'Email already registered': 'auth.error.emailAlreadyRegistered',
+	'Code recently sent': 'user.cooldown',
 	'Invalid email': 'auth.error.invalidEmail',
 	'Authorization required': 'auth.error.authorizationRequired',
 	Unauthorized: 'auth.error.authorizationRequired',

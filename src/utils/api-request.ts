@@ -1,3 +1,4 @@
+import { sessionFetch } from '@/src/utils/session-fetch';
 import { AuthRequestError } from '@/src/utils/auth-errors';
 
 function extractApiError(payload: Record<string, unknown> | null, status: number): string {
@@ -14,7 +15,7 @@ export async function apiRequest<T>(url: string, options: RequestInit = {}): Pro
 
 	let response: Response;
 	try {
-		response = await fetch(url, {
+		response = await sessionFetch(url, {
 			...options,
 			headers,
 			cache: 'no-store',

@@ -16,8 +16,8 @@ type AuthContextType = {
   refreshUser: () => Promise<void>;
   changePassword: (oldPassword: string, newPassword: string) => Promise<void>;
   updateName: (name: string) => Promise<void>;
-  updateEmail: (email: string) => Promise<void>;
-  registerEmail: (email: string) => Promise<void>;
+  updateEmail: (email: string, oldPassword: string, code: string) => Promise<void>;
+  registerEmail: (email: string, changeEmail?: boolean) => Promise<void>;
 };
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -29,6 +29,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [error, setError] = useState<string | undefined>(undefined);
 
   useEffect(() => {
+    function onStorage(event: StorageEvent) {
+      if (!event.key || event.key === 'tripFareCalc_token') window.location.reload();
+    }
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
     async function loadProfile() {
       if (!token) {
         setUser(null);
@@ -38,16 +47,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       try {
         const profile = await auth.fetchProfile();
-        setUser(profile);
-      } catch (err) {
-        auth.logout();
-        setUser(null);
+        if (active) setUser(profile);
+      } catch {
+        if (active) setError('NETWORK_ERROR');
       } finally {
         setLoading(false);
       }
     }
 
     loadProfile();
+    return () => { active = false; };
   }, [token]);
 
   const login = async (email: string, password: string) => {
@@ -93,8 +102,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const profile = await auth.fetchProfile();
       setUser(profile);
     } catch (err) {
-      auth.logout();
-      setUser(null);
       setError((err as Error).message);
     } finally {
       setLoading(false);
@@ -103,6 +110,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const changePassword = async (oldPassword: string, newPassword: string) => {
     await auth.changePassword(oldPassword, newPassword);
+    setToken(auth.getToken());
   };
 
   const updateName = async (name: string) => {
@@ -110,13 +118,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(result.user);
   };
 
-  const updateEmail = async (email: string) => {
-    const result = await auth.updateEmail(email);
+  const updateEmail = async (email: string, oldPassword: string, code: string) => {
+    const result = await auth.updateEmail(email, oldPassword, code);
+    setToken(auth.getToken());
     setUser(result.user);
   };
 
-  const registerEmail = async (email: string) => {
-    await auth.registerEmail(email);
+  const registerEmail = async (email: string, changeEmail?: boolean) => {
+    await auth.registerEmail(email, changeEmail);
   };
 
   const contextValue = useMemo(

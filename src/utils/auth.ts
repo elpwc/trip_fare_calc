@@ -71,16 +71,11 @@ async function request<T>(url: string, options: RequestInit = {}): Promise<T> {
   return apiRequest<T>(url, options);
 }
 
-export async function registerEmail(email: string) {
+export async function registerEmail(email: string, changeEmail = false) {
   return request<{ message: string }>(`${API_ROOT}/register-email`, {
     method: 'POST',
-    body: JSON.stringify({ email }),
-  });
-}
-
-export async function verifyEmailToken(token: string) {
-  return request<{ message: string }>(`${API_ROOT}/verify-email?token=${encodeURIComponent(token)}`, {
-    method: 'GET',
+    headers: changeEmail ? getAuthHeaders() : undefined,
+    body: JSON.stringify({ email, changeEmail }),
   });
 }
 
@@ -122,12 +117,14 @@ export async function updateUser(fields: {
   email?: string;
   password?: string;
   oldPassword?: string;
+  code?: string;
 }) {
-  const result = await request<{ message: string; user: AuthUser }>(`${API_ROOT}/users`, {
+  const result = await request<{ token?: string; user: AuthUser }>(`${API_ROOT}/users`, {
     method: 'PATCH',
     headers: getAuthHeaders(),
     body: JSON.stringify(fields),
   });
+  if (result.token) setToken(result.token);
   setStoredUser(result.user);
   return result;
 }
@@ -137,11 +134,6 @@ export async function changePassword(oldPassword: string, newPassword: string) {
 }
 
 export async function fetchProfile() {
-  const storedUser = getStoredUser();
-  if (storedUser) {
-    return storedUser;
-  }
-
   return request<AuthUser>(`${API_ROOT}/profile`, {
     method: 'GET',
     headers: getAuthHeaders(),
@@ -152,13 +144,6 @@ export async function updateName(name: string) {
   return updateUser({ name });
 }
 
-export async function updateEmail(email: string) {
-  return updateUser({ email });
-}
-
-export async function verifyToken(token: string) {
-  return request<{ message: string }>(`${API_ROOT}/verify-token`, {
-    method: 'POST',
-    body: JSON.stringify({ token }),
-  });
+export async function updateEmail(email: string, oldPassword: string, code: string) {
+  return updateUser({ email, oldPassword, code });
 }

@@ -1,5 +1,6 @@
 'use client';
 
+import { sessionFetch } from '@/src/utils/session-fetch';
 import { useEffect, useState } from 'react';
 import { Modal } from '@/src/components/Modal';
 import { apiPath } from '@/src/config/paths';
@@ -37,7 +38,7 @@ export default function AddFriendModal({ isOpen, onClose, onAdded }: AddFriendMo
 		setNameError('');
 
 		try {
-			const response = await fetch(apiPath('/api/friends'), {
+			const response = await sessionFetch(apiPath('/api/friends'), {
 				method: 'POST',
 				headers: {
 					...getAuthHeaders(),

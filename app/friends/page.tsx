@@ -1,5 +1,6 @@
 'use client';
 
+import { sessionFetch } from '@/src/utils/session-fetch';
 import { Modal } from '@/src/components/Modal';
 import AppShell from '@/src/components/layout/AppShell';
 import { getAuthHeaders } from '@/src/utils/auth';
@@ -34,7 +35,7 @@ const FriendsPage: React.FC = () => {
 
 	const fetchFriends = async () => {
 		try {
-			const response = await fetch(apiPath('/api/friends'), {
+			const response = await sessionFetch(apiPath('/api/friends'), {
 				headers: getAuthHeaders(),
 			});
 			if (response.ok) {
@@ -58,7 +59,7 @@ const FriendsPage: React.FC = () => {
 	const handleUpdateName = async () => {
 		if (!selectedFriend || !newName.trim()) return;
 		try {
-			const response = await fetch(apiPath(`/api/friends/${selectedFriend.id}`), {
+			const response = await sessionFetch(apiPath(`/api/friends/${selectedFriend.id}`), {
 				method: 'PATCH',
 				headers: {
 					...getAuthHeaders(),
@@ -79,7 +80,7 @@ const FriendsPage: React.FC = () => {
 	const handleUpdateDescription = async () => {
 		if (!selectedFriend) return;
 		try {
-			const response = await fetch(apiPath(`/api/friends/${selectedFriend.id}`), {
+			const response = await sessionFetch(apiPath(`/api/friends/${selectedFriend.id}`), {
 				method: 'PATCH',
 				headers: {
 					...getAuthHeaders(),
@@ -102,7 +103,7 @@ const FriendsPage: React.FC = () => {
 
 		if (selectedFriend.isSelf) {
 			try {
-				const response = await fetch(apiPath(`/api/friends/${selectedFriend.id}`), {
+				const response = await sessionFetch(apiPath(`/api/friends/${selectedFriend.id}`), {
 					method: 'PATCH',
 					headers: {
 						...getAuthHeaders(),
@@ -121,7 +122,7 @@ const FriendsPage: React.FC = () => {
 			try {
 				const currentSelfFriend = friends.find((f) => f.isSelf);
 				if (currentSelfFriend) {
-					await fetch(apiPath(`/api/friends/${currentSelfFriend.id}`), {
+					await sessionFetch(apiPath(`/api/friends/${currentSelfFriend.id}`), {
 						method: 'PATCH',
 						headers: {
 							...getAuthHeaders(),
@@ -132,7 +133,7 @@ const FriendsPage: React.FC = () => {
 					setFriends(friends.map((f) => (f.id === currentSelfFriend.id ? { ...f, isSelf: false } : f)));
 				}
 
-				const response = await fetch(apiPath(`/api/friends/${selectedFriend.id}`), {
+				const response = await sessionFetch(apiPath(`/api/friends/${selectedFriend.id}`), {
 					method: 'PATCH',
 					headers: {
 						...getAuthHeaders(),
@@ -153,7 +154,7 @@ const FriendsPage: React.FC = () => {
 	const handleDeleteFriend = async () => {
 		if (!selectedFriend) return;
 		try {
-			const response = await fetch(apiPath(`/api/friends/${selectedFriend.id}`), {
+			const response = await sessionFetch(apiPath(`/api/friends/${selectedFriend.id}`), {
 				method: 'DELETE',
 				headers: getAuthHeaders(),
 			});
