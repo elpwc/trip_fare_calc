@@ -1,7 +1,7 @@
 'use client';
 
 import { sessionFetch } from '@/src/utils/session-fetch';
-import { Suspense, useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Modal } from '@/src/components/Modal';
 import AppShell from '@/src/components/layout/AppShell';
@@ -73,27 +73,24 @@ function BillPageLoading() {
 export default function BillForm({ billId }: { billId?: string } = {}) {
 	return (
 		<Suspense fallback={<BillPageLoading />}>
-			<NewBillPageContent billId={billId} />
+			<BillRoute billId={billId} />
 		</Suspense>
 	);
 }
 
-function NewBillPageContent({ billId }: { billId?: string } = {}) {
+function BillRoute({ billId }: { billId?: string }) {
+	const tripId = useSearchParams().get('tripId');
+	return <NewBillPageContent key={billId || tripId} billId={billId} tripId={tripId} />;
+}
+
+function NewBillPageContent({ billId, tripId }: { billId?: string; tripId: string | null }) {
 	const router = useRouter();
-	const searchParams = useSearchParams();
 	const { t } = usePreferences();
-	const tripId = searchParams.get('tripId');
 	const [effectiveTripId, setEffectiveTripId] = useState<string | null>(tripId);
 
 	const [amount, setAmount] = useState('');
 	const [currency, setCurrency] = useState('');
 	const [options, setOptions] = useState<CurrencyOptions>();
-	useEffect(() => {
-		loadCurrencies().then(data => {
-			setOptions(data);
-			if (!billId) setCurrency(data.selected[0]);
-		}).catch(() => setErrorMessage(t('currency.failed')));
-	}, [billId, t]);
 	const [paymentMethod, setPaymentMethod] = useState('任意');
 	const [category, setCategory] = useState('吃饭');
 	const [billName, setBillName] = useState('');
@@ -141,10 +138,10 @@ function NewBillPageContent({ billId }: { billId?: string } = {}) {
 		);
 	};
 
-	async function fetchBill() {
+	async function fetchBill(signal: AbortSignal) {
 		try {
 			const response = await sessionFetch(apiPath(`/api/bills/${billId}`), {
-				headers: getAuthHeaders(),
+				headers: getAuthHeaders(), signal,
 			});
 
 			if (!response.ok) {
@@ -155,6 +152,7 @@ function NewBillPageContent({ billId }: { billId?: string } = {}) {
 			}
 
 			const data = await response.json();
+			if (signal.aborted) return;
 			setVersion(data.version);
 			setVoided(data.isDeleted);
 			setRecordedRate(data.recordedRate);
@@ -182,33 +180,49 @@ function NewBillPageContent({ billId }: { billId?: string } = {}) {
 			setAmountIsManual(true);
 			setIsLoaded(true);
 		} catch (error) {
+			if (signal.aborted) return;
 			console.error('Failed to fetch bill:', error);
 			setErrorMessage(t('bills.fetchFailed'));
 			setIsLoaded(true);
 		}
 	};
 
-	async function fetchTripsAndFriends() {
+	async function fetchTripsAndFriends(signal: AbortSignal) {
 		try {
-			const response = await sessionFetch(apiPath('/api/trips/' + tripId), { headers: getAuthHeaders() });
+			const response = await sessionFetch(apiPath('/api/trips/' + tripId), { headers: getAuthHeaders(), signal });
 			if (!response.ok) throw new Error();
 			const current = await response.json();
+			if (signal.aborted) return;
 			setTripMembers(current.members);
 			setTripRecordBillLocation(current.recordBillLocation);
 			setRecordThisBillLocation(current.recordBillLocation);
 			if (current.recordBillLocation) acquireLocation();
 		} catch {
-			setErrorMessage(t('settle.fetchTripFailed'));
+			if (!signal.aborted) setErrorMessage(t('settle.fetchTripFailed'));
 		} finally {
-			if (!billId) {
+			if (!signal.aborted) {
 				setIsLoaded(true);
 			}
 		}
 	};
 
+	const loadForm = useEffectEvent((signal: AbortSignal) => {
+		void loadCurrencies().then(data => {
+			if (signal.aborted) return;
+			setOptions(data);
+			if (!billId) setCurrency(data.selected[0]);
+		}).catch(() => {
+			if (!signal.aborted) setErrorMessage(t('currency.failed'));
+		});
+		if (billId) void fetchBill(signal);
+		else if (tripId) void fetchTripsAndFriends(signal);
+	});
+
 	useEffect(() => {
-		if (billId) void fetchBill();
-		else if (tripId) void fetchTripsAndFriends();
+		if (!billId && !tripId) return;
+		const controller = new AbortController();
+		loadForm(controller.signal);
+		return () => controller.abort();
 	}, [billId, tripId]);
 
 	const billTotal = roundMoney(Number(amount) || 0);
@@ -332,7 +346,7 @@ function NewBillPageContent({ billId }: { billId?: string } = {}) {
 		pending.current = true;
 		setSaving(true);
 		try {
-			requestId.current ||= crypto.randomUUID();
+			requestId.current ||= Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
 			const finalDescription = description.trim() || category;
 			const requestBody = {
 				version, requestId: requestId.current, restore: voided,
@@ -398,7 +412,7 @@ function NewBillPageContent({ billId }: { billId?: string } = {}) {
 	};
 
 	if (!billId && !tripId) return <AppShell><button onClick={() => router.push('/')}>{t('settle.fetchTripFailed')} · {t('common.back')}</button></AppShell>;
-	if (!isLoaded) {
+	if (!isLoaded || (!options && !errorMessage)) {
 		return (
 			<AppShell tight>
 				<header className="mb-2 flex items-center justify-between gap-2">

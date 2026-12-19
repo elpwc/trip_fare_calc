@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Modal } from './Modal';
 import { usePreferences } from '@/src/utils/preferences-provider';
 import { sessionFetch } from '@/src/utils/session-fetch';
@@ -25,6 +25,7 @@ type Props = {
 
 export default function CurrencyPicker({ options, current, onSelect, onUpdate, onClose }: Props) {
 	const { t, locale } = usePreferences();
+	const search = useRef<HTMLInputElement>(null);
 	const [query, setQuery] = useState('');
 	const [saving, setSaving] = useState(false);
 	const [failed, setFailed] = useState(false);
@@ -34,6 +35,7 @@ export default function CurrencyPicker({ options, current, onSelect, onUpdate, o
 		label(code).toLowerCase().includes(query.trim().toLowerCase()));
 
 	async function update(code: string, add: boolean) {
+		search.current?.focus({ preventScroll: true });
 		setSaving(true);
 		setFailed(false);
 		try {
@@ -68,7 +70,7 @@ export default function CurrencyPicker({ options, current, onSelect, onUpdate, o
 						</div>
 					))}
 				</div>
-				<input type="search" className="settings-input" aria-label={t('currency.search')} placeholder={t('currency.search')}
+				<input ref={search} type="search" className="settings-input" aria-label={t('currency.search')} placeholder={t('currency.search')}
 					value={query} onChange={event => setQuery(event.target.value)} />
 				{matches.map(code => (
 					<button key={code} type="button" disabled={saving} className="flex min-h-11 w-full justify-between border-b text-left"

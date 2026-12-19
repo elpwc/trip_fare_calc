@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import AppShell from '@/src/components/layout/AppShell';
 import { getAuthHeaders } from '@/src/utils/auth';
@@ -46,29 +46,39 @@ function SettlePageContent() {
 			if (sequence === latest.current) {
 				setTrip(current => current?.id === next.id && current?.revision === next.revision ? current : next);
 				setFailure(false);
+				const saved = localStorage.getItem('settle-history-' + next.id);
+				setLegacy(!!saved && saved !== '[]');
 			}
 		} catch {
 			if (sequence === latest.current) setFailure(true);
 		}
 	}, [path]);
 
+	const initialLoad = useEffectEvent(() => {
+		void reload();
+	});
 	useEffect(() => {
 		if (!tripId) return;
-		void reload();
-		void loadCurrencies().then(data => setFavorites(data.selected)).catch(() => setMessage(t('currency.failed')));
+		let active = true;
+		initialLoad();
+		void loadCurrencies().then(data => {
+			if (active) setFavorites(data.selected);
+		}).catch(() => {
+			if (active) {
+				setFavorites(['CNY']);
+				setMessage(t('currency.failed'));
+			}
+		});
 		const timer = setInterval(reload, 60000);
 		window.addEventListener('focus', reload);
 		return () => {
+			active = false;
 			latest.current++;
 			clearInterval(timer);
 			window.removeEventListener('focus', reload);
 		};
 	}, [reload, tripId, t]);
 
-	useEffect(() => {
-		const saved = localStorage.getItem('settle-history-' + tripId);
-		setLegacy(!!saved && saved !== '[]');
-	}, [tripId]);
 
 	useTripRealtime({ tripId, userId: user?.id, onRefresh: reload, onRemoteEvent: () => undefined });
 
@@ -113,7 +123,7 @@ function SettlePageContent() {
 	const back = <button className="app-toolbar-chip" onClick={() => router.push(tripId ? '/?tripId=' + encodeURIComponent(tripId) : '/')}>{t('settle.backToBills')}</button>;
 	if (!tripId || failure) return <AppShell tight>{back}<p role="alert">{t('settle.fetchTripFailed')}</p>
 		<button onClick={reload}>{t('account.retry')}</button></AppShell>;
-	if (!trip || trip.id !== tripId || !state || !calculation) return <AppShell tight>{t('settle.loading')}</AppShell>;
+	if (!favorites.length || !trip || trip.id !== tripId || !state || !calculation) return <AppShell tight>{t('settle.loading')}</AppShell>;
 
 	const { detail, missing, invalid } = calculation;
 	const codes = new Set([...favorites, currency, ...trip.bills.map(bill => bill.currency || 'CNY'), 'CNY', 'USD']);
