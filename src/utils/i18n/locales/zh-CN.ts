@@ -158,7 +158,7 @@ export const zhCN = {
 	'home.share.generateFailed': '生成分享链接失败',
 	'home.share.copied': '分享链接已复制',
 	'home.share.copyFailed': '复制失败，请手动复制链接',
-	'home.share.cancelled': '已取消分享，链接已失效',
+	'home.share.cancelled': "链接已失效。已加入者仍可编辑，请单独撤销权限。",
 	'home.share.cancelShare': '取消分享',
 	'home.share.cancelling': '取消中…',
 	'home.coEditing': '{count} 人正在共享编辑',
@@ -626,6 +626,7 @@ export const zhCN = {
 	'ledger.review': "请先编辑以下异常账单，核对分摊、付款状态及成员。",
 	'ledger.legacy': "本设备有旧版结清记录，无法可靠匹配账号与原账单，未自动抵扣。请与旅伴核对，勿重复付款。",
 	'ledger.chartUnavailable': "部分历史账单缺少汇率，暂不显示图表。",
+	'home.memberError': "无法更改成员，请确认成员有效，且未被账单引用。",
 } as const;
 
 export type ZhCNMessages = typeof zhCN;

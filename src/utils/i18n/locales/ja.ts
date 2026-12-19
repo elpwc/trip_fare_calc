@@ -158,7 +158,7 @@ export const ja = {
 	'home.share.generateFailed': '共有リンクの生成に失敗しました',
 	'home.share.copied': '共有リンクをコピーしました',
 	'home.share.copyFailed': 'コピーに失敗しました。手動でリンクをコピーしてください',
-	'home.share.cancelled': '共有を解除しました。リンクは無効です',
+	'home.share.cancelled': "リンクを無効化しました。既存の編集者は別途解除してください。",
 	'home.share.cancelShare': '共有を解除',
 	'home.share.cancelling': '解除中…',
 	'home.coEditing': '{count} 人が共同編集中',
@@ -626,4 +626,5 @@ export const ja = {
 	'ledger.review': "次の明細の負担額・状態・メンバーを確認してください。",
 	'ledger.legacy': "旧版の精算は未反映です。二重払い防止のため確認してください。",
 	'ledger.chartUnavailable': "過去のレートが不足しているためグラフを表示できません。",
+	'home.memberError': "参加者と関連する明細を確認してください。",
 } as const;

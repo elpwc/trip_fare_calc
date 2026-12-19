@@ -158,7 +158,7 @@ export const en = {
 	'home.share.generateFailed': 'Failed to generate share link',
 	'home.share.copied': 'Share link copied',
 	'home.share.copyFailed': 'Copy failed — please copy the link manually',
-	'home.share.cancelled': 'Sharing cancelled — link is no longer valid',
+	'home.share.cancelled': "Link disabled. Revoke existing editors separately.",
 	'home.share.cancelShare': 'Cancel sharing',
 	'home.share.cancelling': 'Cancelling…',
 	'home.coEditing': '{count} co-editing now',
@@ -626,4 +626,5 @@ export const en = {
 	'ledger.review': "Review the splits, status and participants of these bills first.",
 	'ledger.legacy': "This device has legacy payments not linked to an account. Reconcile before paying again.",
 	'ledger.chartUnavailable': "Chart unavailable: historical rates missing.",
+	'home.memberError': "Check membership and linked bills before changing participants.",
 } as const satisfies Record<keyof typeof import('./zh-CN').zhCN, string>;

@@ -33,7 +33,7 @@ const FriendsPage: React.FC = () => {
 		fetchFriends();
 	}, []);
 
-	const fetchFriends = async () => {
+	async function fetchFriends() {
 		try {
 			const response = await sessionFetch(apiPath('/api/friends'), {
 				headers: getAuthHeaders(),
@@ -101,53 +101,16 @@ const FriendsPage: React.FC = () => {
 	const handleSetAsSelf = async () => {
 		if (!selectedFriend) return;
 
-		if (selectedFriend.isSelf) {
-			try {
-				const response = await sessionFetch(apiPath(`/api/friends/${selectedFriend.id}`), {
-					method: 'PATCH',
-					headers: {
-						...getAuthHeaders(),
-						'Content-Type': 'application/json',
-					},
-					body: JSON.stringify({ isSelf: false }),
-				});
-				if (response.ok) {
-					setSelectedFriend({ ...selectedFriend, isSelf: false });
-					setFriends(friends.map((f) => (f.id === selectedFriend.id ? { ...f, isSelf: false } : f)));
-				}
-			} catch (error) {
-				console.error('Failed to unset as self:', error);
-			}
-		} else {
-			try {
-				const currentSelfFriend = friends.find((f) => f.isSelf);
-				if (currentSelfFriend) {
-					await sessionFetch(apiPath(`/api/friends/${currentSelfFriend.id}`), {
-						method: 'PATCH',
-						headers: {
-							...getAuthHeaders(),
-							'Content-Type': 'application/json',
-						},
-						body: JSON.stringify({ isSelf: false }),
-					});
-					setFriends(friends.map((f) => (f.id === currentSelfFriend.id ? { ...f, isSelf: false } : f)));
-				}
-
-				const response = await sessionFetch(apiPath(`/api/friends/${selectedFriend.id}`), {
-					method: 'PATCH',
-					headers: {
-						...getAuthHeaders(),
-						'Content-Type': 'application/json',
-					},
-					body: JSON.stringify({ isSelf: true }),
-				});
-				if (response.ok) {
-					setSelectedFriend({ ...selectedFriend, isSelf: true });
-					setFriends(friends.map((f) => (f.id === selectedFriend.id ? { ...f, isSelf: true } : f)));
-				}
-			} catch (error) {
-				console.error('Failed to set as self:', error);
-			}
+		try {
+			const result = await sessionFetch(apiPath('/api/friends/' + selectedFriend.id), {
+				method: 'PATCH', headers: { ...getAuthHeaders(), 'Content-Type': 'application/json' },
+				body: JSON.stringify({ isSelf: !selectedFriend.isSelf }),
+			});
+			if (!result.ok) throw new Error();
+			setSelectedFriend({ ...selectedFriend, isSelf: !selectedFriend.isSelf });
+			await fetchFriends();
+		} catch {
+			alert(t('home.memberError'));
 		}
 	};
 
@@ -287,7 +250,7 @@ const FriendsPage: React.FC = () => {
 				)}
 			</Modal>
 
-			<AddFriendModal isOpen={isAddingFriend} onClose={() => setIsAddingFriend(false)} onAdded={(newFriend) => setFriends((prev) => [...prev, newFriend])} />
+			<AddFriendModal isOpen={isAddingFriend} onClose={() => setIsAddingFriend(false)} onAdded={fetchFriends} />
 
 			<Modal
 				isOpen={isDeleteConfirmOpen}

@@ -78,6 +78,8 @@ export default function HomePage() {
 	const searchParams = useSearchParams();
 	const lastResolvedUserRef = useRef<string | null>(null);
 
+	const [failed, setFailed] = useState(false);
+	const creating = useRef(false);
 	const fetchTrips = useCallback(async () => {
 		try {
 			const response = await sessionFetch(apiPath('/api/trips'), {
@@ -86,8 +88,10 @@ export default function HomePage() {
 			if (response.ok) {
 				const data = await response.json();
 				setTrips(data);
-			}
+				setFailed(false);
+			} else if (response.status !== 401) setFailed(true);
 		} catch (error) {
+			setFailed(true);
 			console.error('Failed to fetch trips:', error);
 		} finally {
 			setHasLoadedTrips(true);
@@ -201,12 +205,13 @@ export default function HomePage() {
 	});
 
 	const handleCreateTrip = async () => {
+		if (creating.current) return;
 		if (!newTripName.trim()) {
 			setNewTripNameError(t('home.modal.tripNameRequired'));
 			return;
 		}
 		setNewTripNameError('');
-
+		creating.current = true;
 		try {
 			const response = await sessionFetch(apiPath('/api/trips'), {
 				method: 'POST',
@@ -216,6 +221,7 @@ export default function HomePage() {
 				},
 				body: JSON.stringify({
 					name: newTripName.trim(),
+					friendIds: selectedFriendsForTrip,
 					startDate: newTripStartDate || null,
 					description: newTripDescription,
 					recordBillLocation: newTripRecordBillLocation,
@@ -226,31 +232,23 @@ export default function HomePage() {
 				const newTrip = await response.json();
 				setTrips([newTrip, ...trips]);
 				setSelectedTripId(newTrip.id);
+				router.replace('/?tripId=' + newTrip.id);
 				setNewTripName('');
 				setNewTripStartDate(getLocalDateInputValue());
 				setNewTripDescription('');
 				setNewTripRecordBillLocation(true);
 				setIsNewTripModalOpen(false);
 
-				// Add selected friends to the trip
-				for (const friendId of selectedFriendsForTrip) {
-					await sessionFetch(apiPath(`/api/trips/${newTrip.id}/members`), {
-						method: 'POST',
-						headers: {
-							...getAuthHeaders(),
-							'Content-Type': 'application/json',
-						},
-						body: JSON.stringify({ friendId }),
-					});
-				}
 				setSelectedFriendsForTrip([]);
-				await fetchTrips(); // Refresh to get updated members
+				await fetchFriends();
 				setShowShareHint(true);
 				setShareHintTripId(newTrip.id);
 				window.dispatchEvent(new Event(ONBOARDING_TRIP_CREATED_EVENT));
-			}
+			} else setNewTripNameError(t('home.memberError'));
 		} catch (error) {
-			console.error('Failed to create trip:', error);
+			setNewTripNameError(t('auth.error.network'));
+		} finally {
+			creating.current = false;
 		}
 	};
 
@@ -258,21 +256,17 @@ export default function HomePage() {
 		if (!currentTrip || selectedFriendsForTrip.length === 0) return;
 
 		try {
-			for (const friendId of selectedFriendsForTrip) {
-				await sessionFetch(apiPath(`/api/trips/${currentTrip.id}/members`), {
-					method: 'POST',
-					headers: {
-						...getAuthHeaders(),
-						'Content-Type': 'application/json',
-					},
-					body: JSON.stringify({ friendId }),
-				});
-			}
+			const response = await sessionFetch(apiPath('/api/trips/' + currentTrip.id + '/members'), {
+				method: 'POST',
+				headers: { ...getAuthHeaders(), 'Content-Type': 'application/json' },
+				body: JSON.stringify({ friendIds: selectedFriendsForTrip }),
+			});
+			if (!response.ok) return alert(t('home.memberError'));
 			setSelectedFriendsForTrip([]);
 			setIsAddMemberModalOpen(false);
 			await fetchTrips();
 		} catch (error) {
-			console.error('Failed to add members:', error);
+			alert(t('auth.error.network'));
 		}
 	};
 
@@ -280,7 +274,7 @@ export default function HomePage() {
 		if (!currentTrip || !selectedMember) return;
 
 		try {
-			await sessionFetch(apiPath(`/api/trips/${currentTrip.id}/members`), {
+			const response = await sessionFetch(apiPath(`/api/trips/${currentTrip.id}/members`), {
 				method: 'DELETE',
 				headers: {
 					...getAuthHeaders(),
@@ -288,11 +282,12 @@ export default function HomePage() {
 				},
 				body: JSON.stringify({ friendId: selectedMember.id }),
 			});
+			if (!response.ok) return alert(t('home.memberError'));
 			setIsMemberDetailModalOpen(false);
 			setSelectedMember(null);
 			await fetchTrips();
 		} catch (error) {
-			console.error('Failed to remove member:', error);
+			alert(t('auth.error.network'));
 		}
 	};
 
@@ -519,6 +514,8 @@ export default function HomePage() {
 				const remainingTrips = trips.filter((trip) => trip.id !== currentTrip.id);
 				setTrips(remainingTrips);
 				setSelectedTripId(remainingTrips[0]?.id || null);
+				router.replace(remainingTrips.length ? '/?tripId=' + remainingTrips[0].id : '/');
+				await fetchFriends();
 			}
 		} catch (error) {
 			console.error('Failed to delete trip:', error);
@@ -526,6 +523,8 @@ export default function HomePage() {
 	};
 
 	const formatDate = (trip: Trip) => formatTripDisplayDate(trip, dateLocale);
+
+	if (failed) return <AppShell><p role="alert">{t('settle.fetchTripFailed')}</p><button className="app-toolbar-chip" onClick={fetchTrips}>{t('account.retry')}</button></AppShell>;
 
 	if (!hasLoadedTrips) {
 		return (
@@ -621,7 +620,7 @@ export default function HomePage() {
 					isOpen={isAddFriendModalOpen}
 					onClose={() => setIsAddFriendModalOpen(false)}
 					onAdded={(newFriend) => {
-						setFriends((prev) => [...prev, newFriend]);
+						void fetchFriends();
 						setSelectedFriendsForTrip((prev) => (prev.includes(newFriend.id) ? prev : [...prev, newFriend.id]));
 					}}
 				/>
@@ -897,7 +896,7 @@ export default function HomePage() {
 				isOpen={isAddFriendModalOpen}
 				onClose={() => setIsAddFriendModalOpen(false)}
 				onAdded={(newFriend) => {
-					setFriends((prev) => [...prev, newFriend]);
+					void fetchFriends();
 					setSelectedFriendsForTrip((prev) => (prev.includes(newFriend.id) ? prev : [...prev, newFriend.id]));
 				}}
 			/>
@@ -1001,7 +1000,7 @@ export default function HomePage() {
 					<div className="modal-field">
 						<label className="app-label">{t('home.modal.sharePassword')}</label>
 						<input
-							type="text"
+							type="password"
 							value={sharePassword}
 							onChange={(e) => setSharePassword(e.target.value)}
 							placeholder={t('home.modal.sharePasswordPlaceholder')}

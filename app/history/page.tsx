@@ -33,12 +33,15 @@ export default function HistoryPage() {
     fetchTrips();
   }, []);
 
-  const fetchTrips = async () => {
+  const [failed, setFailed] = useState(false);
+  async function fetchTrips() {
     try {
       const response = await sessionFetch(apiPath('/api/trips'), { headers: getAuthHeaders() });
-      if (response.ok) setTrips(await response.json());
+      if (!response.ok) throw new Error();
+      setTrips(await response.json());
+      setFailed(false);
     } catch (error) {
-      console.error('Failed to load trips:', error);
+      setFailed(true);
     } finally {
       setIsLoading(false);
     }
@@ -47,20 +50,10 @@ export default function HistoryPage() {
   const filteredTrips = useMemo(() => {
     const keyword = searchText.trim().toLowerCase();
     const now = new Date();
-    const cutoff = (() => {
-      if (filterPeriod === '7d') {
-        const d = new Date(now);
-        d.setDate(d.getDate() - 7);
-        return d;
-      }
-      if (filterPeriod === '30d') {
-        const d = new Date(now);
-        d.setDate(d.getDate() - 30);
-        return d;
-      }
-      if (filterPeriod === 'year') return new Date(now.getFullYear(), 0, 1);
-      return null;
-    })();
+    const end = filterPeriod === 'year' ? new Date(now.getFullYear() + 1, 0, 1)
+      : new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+    const cutoff = filterPeriod === 'year' ? new Date(now.getFullYear(), 0, 1) : new Date(end);
+    if (filterPeriod !== 'year') cutoff.setDate(end.getDate() - (filterPeriod === '7d' ? 7 : 30));
 
     return trips.filter((trip) => {
       if (keyword) {
@@ -68,10 +61,13 @@ export default function HistoryPage() {
         const memberMatched = trip.members.some((member) => member.name.toLowerCase().includes(keyword));
         if (!nameMatched && !memberMatched) return false;
       }
-      if (!cutoff) return true;
-      return getTripSortDate(trip) >= cutoff;
+      if (filterPeriod === 'all') return true;
+      const date = getTripSortDate(trip);
+      return date >= cutoff && date < end;
     });
   }, [trips, searchText, filterPeriod]);
+
+  if (failed) return <AppShell tight><p role="alert">{t('settle.fetchTripFailed')}</p><button onClick={fetchTrips}>{t('account.retry')}</button></AppShell>;
 
   return (
     <AppShell tight>
