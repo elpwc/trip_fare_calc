@@ -63,7 +63,9 @@ function SettlePageContent() {
 	useEffect(() => {
 		if (!tripId) return;
 		let active = true;
-		initialLoad();
+		queueMicrotask(() => {
+			if (active) initialLoad();
+		});
 		void loadCurrencies().then(data => {
 			if (active) setFavorites(data.selected);
 		}).catch(() => {

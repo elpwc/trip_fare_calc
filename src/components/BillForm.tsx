@@ -221,7 +221,9 @@ function NewBillPageContent({ billId, tripId }: { billId?: string; tripId: strin
 	useEffect(() => {
 		if (!billId && !tripId) return;
 		const controller = new AbortController();
-		loadForm(controller.signal);
+		queueMicrotask(() => {
+			if (!controller.signal.aborted) loadForm(controller.signal);
+		});
 		return () => controller.abort();
 	}, [billId, tripId]);
 

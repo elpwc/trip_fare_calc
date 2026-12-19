@@ -119,16 +119,22 @@ export default function HomePage() {
 	});
 
 	useEffect(() => {
-		if (!authLoading) loadHome();
+		if (authLoading) return;
+		const controller = new AbortController();
+		queueMicrotask(() => {
+			if (!controller.signal.aborted) loadHome();
+		});
+		return () => controller.abort();
 	}, [authLoading, user?.id]);
 
+	const userId = user?.id;
 	const selectedTripId = useMemo(() => {
 		if (!trips.length) return null;
 		const requested = searchParams.get('tripId');
 		if (requested && trips.some(trip => trip.id === requested)) return requested;
-		const saved = user?.id ? getStoredSelectedTripId(user.id) : null;
+		const saved = userId ? getStoredSelectedTripId(userId) : null;
 		return saved && trips.some(trip => trip.id === saved) ? saved : trips[0].id;
-	}, [trips, searchParams, user?.id]);
+	}, [trips, searchParams, userId]);
 
 	useEffect(() => {
 		if (user?.id && selectedTripId) {
