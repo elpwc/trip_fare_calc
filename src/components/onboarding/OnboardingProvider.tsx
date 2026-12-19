@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useSyncExternalStore } from 'react';
 import { usePathname } from 'next/navigation';
 import { useAuth } from '@/src/utils/auth-provider';
 import { usePreferences } from '@/src/utils/preferences-provider';
@@ -29,36 +29,28 @@ const OnboardingContext = createContext<OnboardingContextValue | undefined>(unde
 
 const TOTAL_STEPS = 4;
 
+function subscribeStatus(refresh: () => void) {
+	window.addEventListener(ONBOARDING_CHANGED_EVENT, refresh);
+	return () => window.removeEventListener(ONBOARDING_CHANGED_EVENT, refresh);
+}
+
 export function OnboardingProvider({ children }: { children: React.ReactNode }) {
 	const pathname = usePathname();
 	const { user } = useAuth();
 	const { t } = usePreferences();
-	const [status, setStatus] = useState<OnboardingStatus>('inactive');
-
-	const syncStatus = useCallback(() => {
-		setStatus(getOnboardingStatus(user?.id));
-	}, [user?.id]);
-
-	useEffect(() => {
-		syncStatus();
-	}, [syncStatus]);
-
-	useEffect(() => {
-		const handleChange = () => syncStatus();
-		window.addEventListener(ONBOARDING_CHANGED_EVENT, handleChange);
-		return () => window.removeEventListener(ONBOARDING_CHANGED_EVENT, handleChange);
-	}, [syncStatus]);
+	const userId = user?.id;
+	const status = useSyncExternalStore<OnboardingStatus>(subscribeStatus, () => getOnboardingStatus(userId), () => 'inactive');
 
 	const advanceTo = useCallback(
 		(step: OnboardingStep) => {
-			if (!user?.id) return;
-			setOnboardingStep(user.id, step);
+			if (!userId) return;
+			setOnboardingStep(userId, step);
 		},
-		[user?.id],
+		[userId],
 	);
 
 	useEffect(() => {
-		if (!user?.id || typeof status !== 'number') return;
+		if (!userId || typeof status !== 'number') return;
 
 		const handleFriendAdded = () => {
 			if (status === 1) advanceTo(2);
@@ -73,40 +65,40 @@ export function OnboardingProvider({ children }: { children: React.ReactNode }) 
 			window.removeEventListener(ONBOARDING_FRIEND_ADDED_EVENT, handleFriendAdded);
 			window.removeEventListener(ONBOARDING_TRIP_CREATED_EVENT, handleTripCreated);
 		};
-	}, [status, user?.id, advanceTo]);
+	}, [status, userId, advanceTo]);
 
 	useEffect(() => {
-		if (!user?.id || status !== 3) return;
+		if (!userId || status !== 3) return;
 		if (pathname?.startsWith('/bills/new')) {
 			advanceTo(4);
 		}
-	}, [pathname, status, user?.id, advanceTo]);
+	}, [pathname, status, userId, advanceTo]);
 
 	useEffect(() => {
-		if (!user?.id || status !== 4) return;
+		if (!userId || status !== 4) return;
 		if (pathname === '/settle') {
-			completeOnboarding(user.id);
+			completeOnboarding(userId);
 		}
-	}, [pathname, status, user?.id]);
+	}, [pathname, status, userId]);
 
 	const restartOnboarding = useCallback(() => {
-		if (!user?.id) return;
-		restartOnboardingStorage(user.id);
-	}, [user?.id]);
+		if (!userId) return;
+		restartOnboardingStorage(userId);
+	}, [userId]);
 
 	const skipOnboardingGuide = useCallback(() => {
-		if (!user?.id) return;
-		skipOnboarding(user.id);
-	}, [user?.id]);
+		if (!userId) return;
+		skipOnboarding(userId);
+	}, [userId]);
 
 	const skipCurrentStep = useCallback(() => {
-		if (!user?.id || typeof status !== 'number') return;
+		if (!userId || typeof status !== 'number') return;
 		if (status >= TOTAL_STEPS) {
-			completeOnboarding(user.id);
+			completeOnboarding(userId);
 			return;
 		}
 		advanceTo((status + 1) as OnboardingStep);
-	}, [user?.id, status, advanceTo]);
+	}, [userId, status, advanceTo]);
 
 	const contextValue = useMemo(
 		() => ({

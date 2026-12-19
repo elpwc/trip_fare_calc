@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useSyncExternalStore, type ReactNode } from 'react';
 import { usePathname } from 'next/navigation';
 import { translate, type MessageKey } from '@/src/utils/i18n/messages';
 import { buildDocumentTitle } from '@/src/utils/i18n/page-title';
@@ -37,42 +37,41 @@ function writeStoredLocale(locale: Locale) {
 	window.localStorage.setItem(LANGUAGE_STORAGE_KEY, locale);
 }
 
+function subscribePreferences(refresh: () => void) {
+	window.addEventListener('storage', refresh);
+	window.addEventListener('preferences-changed', refresh);
+	return () => {
+		window.removeEventListener('storage', refresh);
+		window.removeEventListener('preferences-changed', refresh);
+	};
+}
+
 export function PreferencesProvider({ children }: { children: ReactNode }) {
-	const [themeMode, setThemeModeState] = useState<ThemeMode>(DEFAULT_THEME_MODE);
-	const [locale, setLocaleState] = useState<Locale>(DEFAULT_LOCALE);
-	const [ready, setReady] = useState(false);
+	const themeMode = useSyncExternalStore(subscribePreferences, readStoredThemeMode, () => DEFAULT_THEME_MODE);
+	const locale = useSyncExternalStore(subscribePreferences, readStoredLocale, () => DEFAULT_LOCALE);
 
 	useEffect(() => {
-		const storedTheme = readStoredThemeMode();
-		const storedLocale = readStoredLocale();
-		setThemeModeState(storedTheme);
-		setLocaleState(storedLocale);
-		applyThemeMode(storedTheme);
-		document.documentElement.lang = storedLocale;
-		setReady(true);
-	}, []);
+		document.documentElement.lang = locale;
+	}, [locale]);
 
 	useEffect(() => {
-		if (!ready || themeMode !== 'system') return;
-
+		applyThemeMode(themeMode);
+		if (themeMode !== 'system') return;
 		const media = window.matchMedia('(prefers-color-scheme: dark)');
 		const handleChange = () => applyThemeMode('system');
 
-		handleChange();
 		media.addEventListener('change', handleChange);
 		return () => media.removeEventListener('change', handleChange);
-	}, [ready, themeMode]);
+	}, [themeMode]);
 
 	const setThemeMode = useCallback((mode: ThemeMode) => {
-		setThemeModeState(mode);
 		writeStoredThemeMode(mode);
-		applyThemeMode(mode);
+		window.dispatchEvent(new Event('preferences-changed'));
 	}, []);
 
 	const setLocale = useCallback((nextLocale: Locale) => {
-		setLocaleState(nextLocale);
 		writeStoredLocale(nextLocale);
-		document.documentElement.lang = nextLocale;
+		window.dispatchEvent(new Event('preferences-changed'));
 	}, []);
 
 	const t = useCallback(

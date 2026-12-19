@@ -18,8 +18,7 @@ function detectStandalone(): boolean {
 	return (
 		window.matchMedia('(display-mode: standalone)').matches ||
 		window.matchMedia('(display-mode: fullscreen)').matches ||
-		// eslint-disable-next-line @typescript-eslint/no-explicit-any
-		(window.navigator as any).standalone === true
+		(window.navigator as Navigator & { standalone?: boolean }).standalone === true
 	);
 }
 
@@ -31,12 +30,10 @@ function detectIos(): boolean {
 export function PwaProvider({ children }: { children: ReactNode }) {
 	const deferredPromptRef = useRef<BeforeInstallPromptEvent | null>(null);
 	const [canInstall, setCanInstall] = useState(false);
-	const [isInstalled, setIsInstalled] = useState(false);
+	const [isInstalled, setIsInstalled] = useState(detectStandalone);
 	const [isIos] = useState(() => detectIos());
 
 	useEffect(() => {
-		setIsInstalled(detectStandalone());
-
 		if ('serviceWorker' in navigator) {
 			navigator.serviceWorker.register(PWA_SW_URL, { scope: `${PWA_SCOPE_PATH}/` }).catch(() => undefined);
 		}

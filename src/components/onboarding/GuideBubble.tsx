@@ -31,11 +31,7 @@ function queryOnboardingTarget(targetId: string) {
 export function useAnchorRect(targetId: string) {
 	const [rect, setRect] = useState<DOMRect | null>(null);
 	const [viewportFrame, setViewportFrame] = useState<VisualViewportFrame>({ top: 0, left: 0, width: 0, height: 0 });
-	const [mounted, setMounted] = useState(false);
-
-	useEffect(() => {
-		setMounted(true);
-	}, []);
+	const mounted = viewportFrame.width > 0;
 
 	useEffect(() => {
 		let observer: ResizeObserver | null = null;
@@ -54,10 +50,11 @@ export function useAnchorRect(targetId: string) {
 			}
 		};
 
-		update();
+		const frame = requestAnimationFrame(update);
 		const unsubscribeViewport = subscribeVisualViewport(update);
 
 		return () => {
+			cancelAnimationFrame(frame);
 			unsubscribeViewport();
 			observer?.disconnect();
 		};

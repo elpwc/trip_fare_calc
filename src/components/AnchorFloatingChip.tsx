@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type ReactNode } from 'react';
+import { type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useAnchorRect } from '@/src/components/onboarding/GuideBubble';
 
@@ -14,13 +14,8 @@ type AnchorFloatingChipProps = {
 
 export default function AnchorFloatingChip({ targetId, placement, onClick, children, className = 'app-coedit-strip' }: AnchorFloatingChipProps) {
 	const { rect, viewportFrame, mounted } = useAnchorRect(targetId);
-	const [visible, setVisible] = useState(false);
 
-	useEffect(() => {
-		if (rect) setVisible(true);
-	}, [rect]);
-
-	if (!mounted || !rect || !visible) return null;
+	if (!mounted || !rect) return null;
 
 	const centerX = rect.left + rect.width / 2;
 	const style =

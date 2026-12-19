@@ -1,7 +1,7 @@
 'use client';
 
 import { sessionFetch } from '@/src/utils/session-fetch';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Modal } from '@/src/components/Modal';
 import { apiPath } from '@/src/config/paths';
 import { getAuthHeaders } from '@/src/utils/auth';
@@ -15,20 +15,17 @@ type AddFriendModalProps = {
 	onAdded?: (friend: Friend) => void;
 };
 
-export default function AddFriendModal({ isOpen, onClose, onAdded }: AddFriendModalProps) {
+export default function AddFriendModal(props: AddFriendModalProps) {
+	return props.isOpen ? <AddFriendContent {...props} /> : null;
+}
+
+function AddFriendContent({ isOpen, onClose, onAdded }: AddFriendModalProps) {
 	const { t } = usePreferences();
 	const [name, setName] = useState('');
 	const [description, setDescription] = useState('');
 	const [isSelf, setIsSelf] = useState(false);
 	const [nameError, setNameError] = useState('');
 
-	useEffect(() => {
-		if (!isOpen) return;
-		setName('');
-		setDescription('');
-		setIsSelf(false);
-		setNameError('');
-	}, [isOpen]);
 
 	const handleAdd = async () => {
 		if (!name.trim()) {
@@ -56,9 +53,9 @@ export default function AddFriendModal({ isOpen, onClose, onAdded }: AddFriendMo
 				onAdded?.({ ...newFriend, trips: newFriend.trips ?? [] });
 				window.dispatchEvent(new Event(ONBOARDING_FRIEND_ADDED_EVENT));
 				onClose();
-			}
-		} catch (error) {
-			console.error('Failed to add friend:', error);
+			} else setNameError(t('auth.error.network'));
+		} catch {
+			setNameError(t('auth.error.network'));
 		}
 	};
 
