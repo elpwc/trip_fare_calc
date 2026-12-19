@@ -182,7 +182,7 @@ function SettlePageContent() {
 				<div key={bill.id} className="app-panel mb-2 flex flex-wrap gap-2 p-3">
 					<button className="underline" onClick={() => router.push('/bills/' + bill.id + '/edit')}>{bill.name || bill.category} · {formatAmount(bill.amount, bill.currency || 'CNY')}</button>
 					{missing.includes(bill) && currency !== 'CNY' && !bill.recordedRate?.rates[currency] &&
-						(bill.currency === 'CNY' || bill.recordedRate?.rates[bill.currency]) && (
+						(!bill.currency || bill.currency === 'CNY' || bill.recordedRate?.rates[bill.currency]) && (
 						<form key={currency} onSubmit={event => {
 							event.preventDefault();
 							const manualRate = Number(new FormData(event.currentTarget).get('manualRate'));
