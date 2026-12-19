@@ -2,9 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import SettingsShell from '@/src/components/settings/SettingsShell';
-import ReceiptPanel from '@/src/components/settings/ReceiptPanel';
 import Perforation from '@/src/components/settings/Perforation';
-import GuideScreenshot from '@/src/components/guide/GuideScreenshot';
 import GuideSectionHeader from '@/src/components/guide/GuideSectionHeader';
 import GuideSectionBody from '@/src/components/guide/GuideSectionBody';
 import { useOnboardingOptional } from '@/src/components/onboarding/OnboardingProvider';

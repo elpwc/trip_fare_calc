@@ -40,7 +40,7 @@ export default function HistoryPage() {
       if (!response.ok) throw new Error();
       setTrips(await response.json());
       setFailed(false);
-    } catch (error) {
+    } catch {
       setFailed(true);
     } finally {
       setIsLoading(false);

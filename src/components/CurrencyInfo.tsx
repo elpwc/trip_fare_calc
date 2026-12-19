@@ -1,6 +1,7 @@
 'use client';
 
-import { CURRENCY_DEFINITIONS, CURRENCIES, getCurrencyName, getFlagUrl, getFlagText } from '@/src/utils/currencies';
+import Image from 'next/image';
+import { CURRENCY_DEFINITIONS, CURRENCIES, getFlagUrl } from '@/src/utils/currencies';
 
 export function CurrencyInfo() {
 	return (
@@ -14,7 +15,7 @@ export function CurrencyInfo() {
 					return (
 						<div key={code} className="rounded-lg border border-slate-300 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-900">
 							<div className="flex items-center gap-3">
-								<img src={getFlagUrl(currency.countryCode)} alt={currency.region} className="h-10 w-auto" />
+								<Image unoptimized width={60} height={40} src={getFlagUrl(currency.countryCode)} alt={currency.region} className="h-10 w-auto" />
 								<div>
 									<p className="text-sm font-semibold text-slate-500">{code}</p>
 									<p className="text-lg font-bold text-slate-900 dark:text-slate-100">{currency.name}</p>

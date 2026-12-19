@@ -7,10 +7,6 @@ export const ONBOARDING_CHANGED_EVENT = 'tripFareCalc:onboarding-changed';
 export const ONBOARDING_FRIEND_ADDED_EVENT = 'tripFareCalc:onboarding-friend-added';
 export const ONBOARDING_TRIP_CREATED_EVENT = 'tripFareCalc:onboarding-trip-created';
 
-function storageKey(userId: string) {
-	return `${STORAGE_PREFIX}${userId}`;
-}
-
 function readStorage(): Record<string, OnboardingStatus> {
 	if (typeof window === 'undefined') return {};
 	try {

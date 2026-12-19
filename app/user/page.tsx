@@ -1,5 +1,6 @@
 'use client';
 
+import Image from 'next/image';
 import { sessionFetch } from '@/src/utils/session-fetch';
 import { FormEvent, Suspense, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -244,7 +245,7 @@ function UserPageContent() {
 				) : !user ? (
 					<div className="space-y-0">
 						<div className="overflow-hidden">
-							<img src={receipt_up_img.src} alt="" className="block w-full" />
+							<Image unoptimized src={receipt_up_img} alt="" className="block h-auto w-full" />
 						</div>
 
 						<div className="settings-receipt border-t-0 px-0 py-0 shadow-none">
@@ -337,7 +338,7 @@ function UserPageContent() {
 						</div>
 
 						<div className="overflow-hidden">
-							<img src={receipt_down_img.src} alt="" className="block w-full" />
+							<Image unoptimized src={receipt_down_img} alt="" className="block h-auto w-full" />
 						</div>
 
 						<div className="mt-6 grid gap-3 sm:grid-cols-2">

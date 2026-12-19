@@ -34,26 +34,29 @@ function SettlePageContent() {
 	const [outer, setOuter] = useState<ChartDimension>('owed');
 	const [inner, setInner] = useState<ChartDimension>('status');
 	const [details, setDetails] = useState(false);
-	const latest = useRef(0);
+	const latest = useRef<AbortController | null>(null);
 	const path = '/api/trips/' + tripId;
 
 	const reload = useCallback(async () => {
-		const sequence = ++latest.current;
+		latest.current?.abort();
+		const controller = new AbortController();
+		latest.current = controller;
 		try {
-			const response = await sessionFetch(apiPath(path), { headers: getAuthHeaders(), cache: 'no-store' });
+			const response = await sessionFetch(apiPath(path), { headers: getAuthHeaders(), cache: 'no-store', signal: controller.signal });
 			if (!response.ok) throw new Error();
 			const next: Trip = await response.json();
-			if (sequence === latest.current) {
+			if (!controller.signal.aborted) {
 				setTrip(current => current?.id === next.id && current?.revision === next.revision ? current : next);
 				setFailure(false);
 				const saved = localStorage.getItem('settle-history-' + next.id);
 				setLegacy(!!saved && saved !== '[]');
 			}
 		} catch {
-			if (sequence === latest.current) setFailure(true);
+			if (!controller.signal.aborted) setFailure(true);
 		}
 	}, [path]);
 
+	const stopReload = useEffectEvent(() => latest.current?.abort());
 	const initialLoad = useEffectEvent(() => {
 		void reload();
 	});
@@ -73,7 +76,7 @@ function SettlePageContent() {
 		window.addEventListener('focus', reload);
 		return () => {
 			active = false;
-			latest.current++;
+			stopReload();
 			clearInterval(timer);
 			window.removeEventListener('focus', reload);
 		};

@@ -1,7 +1,7 @@
 'use client';
 
 import { sessionFetch } from '@/src/utils/session-fetch';
-import { useMemo, useState, useEffect, useCallback, useRef } from 'react';
+import { useMemo, useState, useEffect, useEffectEvent, useCallback, useRef } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Modal } from '@/src/components/Modal';
 import AppShell from '@/src/components/layout/AppShell';
@@ -45,7 +45,6 @@ export default function HomePage() {
 	const dateLocale = DATE_LOCALE_MAP[locale];
 	const [trips, setTrips] = useState<Trip[]>([]);
 	const [friends, setFriends] = useState<Friend[]>([]);
-	const [selectedTripId, setSelectedTripId] = useState<string | null>(null);
 	const [isTripDropdownOpen, setIsTripDropdownOpen] = useState(false);
 	const [isNewTripModalOpen, setIsNewTripModalOpen] = useState(false);
 	const [isAddMemberModalOpen, setIsAddMemberModalOpen] = useState(false);
@@ -76,25 +75,27 @@ export default function HomePage() {
 	const [editTripNameError, setEditTripNameError] = useState('');
 
 	const searchParams = useSearchParams();
-	const lastResolvedUserRef = useRef<string | null>(null);
+	const requestSequence = useRef(0);
 
 	const [failed, setFailed] = useState(false);
 	const creating = useRef(false);
 	const fetchTrips = useCallback(async () => {
+		const sequence = ++requestSequence.current;
 		try {
 			const response = await sessionFetch(apiPath('/api/trips'), {
 				headers: getAuthHeaders(),
 			});
 			if (response.ok) {
 				const data = await response.json();
+				if (sequence !== requestSequence.current) return;
 				setTrips(data);
 				setFailed(false);
-			} else if (response.status !== 401) setFailed(true);
+			} else if (sequence === requestSequence.current && response.status !== 401) setFailed(true);
 		} catch (error) {
-			setFailed(true);
+			if (sequence === requestSequence.current) setFailed(true);
 			console.error('Failed to fetch trips:', error);
 		} finally {
-			setHasLoadedTrips(true);
+			if (sequence === requestSequence.current) setHasLoadedTrips(true);
 		}
 	}, []);
 
@@ -112,46 +113,22 @@ export default function HomePage() {
 		}
 	};
 
-	useEffect(() => {
-		fetchTrips();
-		fetchFriends();
-	}, [fetchTrips]);
+	const loadHome = useEffectEvent(() => {
+		void fetchTrips();
+		void fetchFriends();
+	});
 
 	useEffect(() => {
-		if (trips.length === 0 || authLoading) return;
+		if (!authLoading) loadHome();
+	}, [authLoading, user?.id]);
 
-		const shouldRestorePersisted = user?.id !== lastResolvedUserRef.current;
-
-		setSelectedTripId((current) => {
-			const queryTripId = searchParams.get('tripId');
-			if (queryTripId && trips.some((trip) => trip.id === queryTripId)) {
-				if (user?.id) lastResolvedUserRef.current = user.id;
-				return queryTripId;
-			}
-
-			if (shouldRestorePersisted) {
-				const savedTripId = user?.id ? getStoredSelectedTripId(user.id) : null;
-				if (savedTripId && trips.some((trip) => trip.id === savedTripId)) {
-					lastResolvedUserRef.current = user?.id ?? null;
-					return savedTripId;
-				}
-				lastResolvedUserRef.current = user?.id ?? null;
-				if (current && trips.some((trip) => trip.id === current)) return current;
-				return trips[0].id;
-			}
-
-			if (current && trips.some((trip) => trip.id === current)) {
-				return current;
-			}
-
-			const savedTripId = user?.id ? getStoredSelectedTripId(user.id) : null;
-			if (savedTripId && trips.some((trip) => trip.id === savedTripId)) {
-				return savedTripId;
-			}
-
-			return trips[0]?.id ?? null;
-		});
-	}, [trips, searchParams, user?.id, authLoading]);
+	const selectedTripId = useMemo(() => {
+		if (!trips.length) return null;
+		const requested = searchParams.get('tripId');
+		if (requested && trips.some(trip => trip.id === requested)) return requested;
+		const saved = user?.id ? getStoredSelectedTripId(user.id) : null;
+		return saved && trips.some(trip => trip.id === saved) ? saved : trips[0].id;
+	}, [trips, searchParams, user?.id]);
 
 	useEffect(() => {
 		if (user?.id && selectedTripId) {
@@ -230,8 +207,8 @@ export default function HomePage() {
 
 			if (response.ok) {
 				const newTrip = await response.json();
-				setTrips([newTrip, ...trips]);
-				setSelectedTripId(newTrip.id);
+				requestSequence.current++;
+				setTrips(current => [newTrip, ...current.filter(trip => trip.id !== newTrip.id)]);
 				router.replace('/?tripId=' + newTrip.id);
 				setNewTripName('');
 				setNewTripStartDate(getLocalDateInputValue());
@@ -245,7 +222,7 @@ export default function HomePage() {
 				setShareHintTripId(newTrip.id);
 				window.dispatchEvent(new Event(ONBOARDING_TRIP_CREATED_EVENT));
 			} else setNewTripNameError(t('home.memberError'));
-		} catch (error) {
+		} catch {
 			setNewTripNameError(t('auth.error.network'));
 		} finally {
 			creating.current = false;
@@ -265,7 +242,7 @@ export default function HomePage() {
 			setSelectedFriendsForTrip([]);
 			setIsAddMemberModalOpen(false);
 			await fetchTrips();
-		} catch (error) {
+		} catch {
 			alert(t('auth.error.network'));
 		}
 	};
@@ -286,7 +263,7 @@ export default function HomePage() {
 			setIsMemberDetailModalOpen(false);
 			setSelectedMember(null);
 			await fetchTrips();
-		} catch (error) {
+		} catch {
 			alert(t('auth.error.network'));
 		}
 	};
@@ -512,8 +489,8 @@ export default function HomePage() {
 			if (response.ok) {
 				setIsDeleteTripModalOpen(false);
 				const remainingTrips = trips.filter((trip) => trip.id !== currentTrip.id);
+				requestSequence.current++;
 				setTrips(remainingTrips);
-				setSelectedTripId(remainingTrips[0]?.id || null);
 				router.replace(remainingTrips.length ? '/?tripId=' + remainingTrips[0].id : '/');
 				await fetchFriends();
 			}
@@ -659,7 +636,6 @@ export default function HomePage() {
 									key={trip.id}
 									type="button"
 									onClick={() => {
-										setSelectedTripId(trip.id);
 										setIsTripDropdownOpen(false);
 										router.replace(`/?tripId=${trip.id}`);
 									}}

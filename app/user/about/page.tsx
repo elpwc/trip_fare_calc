@@ -4,7 +4,7 @@ import SettingsShell from '@/src/components/settings/SettingsShell';
 import ReceiptPanel from '@/src/components/settings/ReceiptPanel';
 import Perforation from '@/src/components/settings/Perforation';
 import { usePreferences } from '@/src/utils/preferences-provider';
-import type { MessageKey } from '@/src/utils/i18n/messages';
+import Image from 'next/image';
 import icon from '@/app/icon.png';
 
 const GITHUB_REPO = 'https://github.com/elpwc/trip_fare_calc';
@@ -33,7 +33,7 @@ export default function AboutPage() {
 		<SettingsShell title={t('page.about')} subtitle="" stamp="ABOUT" backHref="/user">
 			<ReceiptPanel label="TRIP FARE CALC" serial="v0.1.0">
 				<div className='flex flex-col justify-center items-center mb-4'>
-					<img src={icon.src} width={200} height={200} />
+					<Image unoptimized alt="" src={icon} width={200} height={200} />
 					<p className="settings-display text-[1.5rem] leading-none tracking-tight">{t('app.name')}</p>
 				</div>
 				<div className='flex flex-col justify-center items-center'>
