@@ -31,21 +31,7 @@ async function main() {
 		console.log('Added BillOwed.isCustomShare');
 	}
 
-	await prisma.$executeRawUnsafe(`
-    UPDATE \`BillOwed\` bo
-    JOIN \`Bill\` b ON b.id = bo.billId
-    JOIN (
-      SELECT billId, COUNT(*) AS cnt
-      FROM \`BillOwed\`
-      WHERE isDeleted = false
-      GROUP BY billId
-    ) counts ON counts.billId = bo.billId
-    SET bo.shareAmount = ROUND(b.amount / counts.cnt, 2)
-    WHERE bo.isDeleted = false
-      AND (bo.shareAmount = 0 OR bo.shareAmount IS NULL)
-  `);
-
-	console.log('Backfilled BillOwed.shareAmount for existing rows');
+	console.log('Legacy splits are apportioned on read. Existing amounts are never overwritten.');
 }
 
 main()

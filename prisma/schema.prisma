@@ -16,6 +16,8 @@ model User {
   email                 String                    @unique
   password              String
   name                  String
+  currencies            Json?
+  sessionVersion        Int                       @default(0)
   friends               Friend[]
   trips                 Trip[]
   bills                 Bill[]
@@ -56,6 +58,8 @@ model Trip {
   startDate           DateTime?                 @db.Date
   members             TripMember[]
   bills               Bill[]
+  revision            Int                       @default(0)
+  settlements         Json?
   share               TripShare?
   access              TripAccess[]
   collaboratorHistory TripCollaboratorHistory[]
@@ -85,6 +89,7 @@ model UserCoeditHistory {
   owner          User     @relation("CoeditOwner", fields: [ownerUserId], references: [id], onDelete: Cascade)
   ownerUserId    String
   coeditor       User     @relation("CoeditPartner", fields: [coeditorUserId], references: [id], onDelete: Cascade)
+  hidden         Boolean  @default(false)
   coeditorUserId String
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
@@ -138,6 +143,9 @@ model Bill {
   userId        String
   payer         Friend       @relation("PayerFriend", fields: [payerId], references: [id])
   payerId       String
+  recordedRate  Json?
+  requestId     String?      @unique
+  version       Int          @default(0)
   amount        Float
   latitude      Float?
   longitude     Float?
@@ -179,6 +187,7 @@ model BillOwed {
 model EmailVerification {
   id        String   @id @default(cuid())
   email     String   @unique
+  attempts  Int      @default(0)
   token     String   @unique
   expiresAt DateTime
   createdAt DateTime @default(now())
@@ -190,4 +199,3 @@ enum ExpenseStatus {
   PARTIALLY_RETURNED // 还了一部分钱
   SETTLED           // 结清
 }
-
