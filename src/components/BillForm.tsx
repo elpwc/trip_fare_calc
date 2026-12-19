@@ -649,15 +649,15 @@ function NewBillPageContent({ billId, tripId }: { billId?: string; tripId: strin
 				</div>
 
 				{billId && !locked && !voided && <button type="button" disabled={saving} className="p-3 text-app-danger" onClick={voidBill}>{t('bills.void')}</button>}
-				<div className="flex gap-2 pt-1">
-					<button type="button" onClick={() => router.back()} className="settings-btn-ghost flex-1 py-3 text-sm">
-						{t('common.cancel')}
-					</button>
-					<button type="button" disabled={locked || saving || !currency} onClick={handleCreateBill} className="settings-btn-primary flex-1 py-3 text-sm">
-						{voided ? t('bills.restore') : billId ? t('common.save') : t('common.create')}
-					</button>
-				</div>
 			</fieldset>
+			<div className="flex gap-2 pt-1">
+				<button type="button" onClick={() => router.back()} className="settings-btn-ghost flex-1 py-3 text-sm">
+					{t('common.cancel')}
+				</button>
+				<button type="button" disabled={locked || saving || !currency} onClick={handleCreateBill} className="settings-btn-primary flex-1 py-3 text-sm">
+					{voided ? t('bills.restore') : billId ? t('common.save') : t('common.create')}
+				</button>
+			</div>
 
 			<Modal
 				isOpen={isPaymentMethodModalOpen}

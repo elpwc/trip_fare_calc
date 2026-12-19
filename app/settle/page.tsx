@@ -179,6 +179,19 @@ function SettlePageContent() {
 			{[...invalid, ...missing].map(bill => (
 				<div key={bill.id} className="app-panel mb-2 flex flex-wrap gap-2 p-3">
 					<button className="underline" onClick={() => router.push('/bills/' + bill.id + '/edit')}>{bill.name || bill.category} · {formatAmount(bill.amount, bill.currency || 'CNY')}</button>
+					{missing.includes(bill) && currency !== 'CNY' && !bill.recordedRate?.rates[currency] &&
+						(bill.currency === 'CNY' || bill.recordedRate?.rates[bill.currency]) && (
+						<form key={currency} onSubmit={event => {
+							event.preventDefault();
+							const manualRate = Number(new FormData(event.currentTarget).get('manualRate'));
+							void submit('rates', { billId: bill.id, target: currency, manualRate });
+						}}>
+							<label>{t('bills.manual')} · 1 {currency} =
+								<input type="number" className="settings-input" name="manualRate" required min="0.0000000001" max="10000000000" step="any" /> CNY
+							</label>
+							<button disabled={busy} className="app-toolbar-chip">{t('common.save')}</button>
+						</form>
+					)}
 					{missing.includes(bill) && <button className="app-toolbar-chip" disabled={busy}
 						onClick={() => submit('rates', { billId: bill.id, target: currency })}>{t('ledger.backfill')}</button>}
 				</div>
