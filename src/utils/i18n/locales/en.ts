@@ -140,7 +140,7 @@ export const en = {
 	'home.modal.editTripName': 'Edit Trip Name',
 	'home.modal.editTripNamePlaceholder': 'Enter a new trip name',
 	'home.modal.shareTitle': 'Share Trip',
-	'home.modal.shareHint': 'Set a share password, then send the link to your travel companions. They can join and co-edit after entering the password.',
+	'home.modal.shareHint': "Disabling the link or hiding a recent contact keeps existing access. Revoke access in the collaborator list.",
 	'home.modal.sharePassword': 'Share Password',
 	'home.modal.sharePasswordPlaceholder': 'Set an easy-to-remember password',
 	'home.modal.generating': 'Generating…',

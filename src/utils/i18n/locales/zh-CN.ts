@@ -140,7 +140,7 @@ export const zhCN = {
 	'home.modal.editTripName': '编辑旅行名称',
 	'home.modal.editTripNamePlaceholder': '输入新的旅行名称',
 	'home.modal.shareTitle': '分享旅行',
-	'home.modal.shareHint': '设置分享密码后，将链接发送给旅伴，对方输入密码即可加入并共同编辑。',
+	'home.modal.shareHint': "取消分享只会停用链接，移除历史联系人只会隐藏记录。请在共同编辑列表中单独撤销已有权限。",
 	'home.modal.sharePassword': '分享密码',
 	'home.modal.sharePasswordPlaceholder': '设置一个便于记忆的密码',
 	'home.modal.generating': '生成中…',

@@ -27,8 +27,11 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       return NextResponse.json({ error: 'Trip not found' }, { status: 404 });
     }
 
+    if (name !== undefined && (typeof name !== 'string' || !name.trim() || name.length > 191)) {
+      return NextResponse.json({ error: 'Invalid name' }, { status: 400 });
+    }
     const updatedTrip = await prisma.trip.update({
-      where: { id: tripId },
+      where: { id: tripId, isDeleted: false, OR: [{ userId }, { access: { some: { userId } } }] },
       data: {
         revision: { increment: 1 },
         ...(name !== undefined && { name }),
@@ -72,11 +75,10 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
       return NextResponse.json({ message: 'Trip deleted' });
     }
 
-    await prisma.tripAccess.delete({
-      where: {
-        tripId_userId: { tripId, userId },
-      },
-    });
+    await prisma.$transaction([
+      prisma.trip.update({ where: { id: tripId }, data: { revision: { increment: 1 } } }),
+      prisma.tripAccess.delete({ where: { tripId_userId: { tripId, userId } } }),
+    ]);
 
     return NextResponse.json({ message: 'Trip removed from list' });
   } catch (error) {

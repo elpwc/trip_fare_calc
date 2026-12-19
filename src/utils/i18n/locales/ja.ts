@@ -140,7 +140,7 @@ export const ja = {
 	'home.modal.editTripName': '旅行名を編集',
 	'home.modal.editTripNamePlaceholder': '新しい旅行名を入力',
 	'home.modal.shareTitle': '旅行を共有',
-	'home.modal.shareHint': '共有パスワードを設定し、リンクを旅伴に送ってください。パスワードを入力すれば参加して共同編集できます。',
+	'home.modal.shareHint': "リンクの停止や履歴の非表示では権限は変わりません。共同編集者一覧で権限を取り消してください。",
 	'home.modal.sharePassword': '共有パスワード',
 	'home.modal.sharePasswordPlaceholder': '覚えやすいパスワードを設定',
 	'home.modal.generating': '生成中…',

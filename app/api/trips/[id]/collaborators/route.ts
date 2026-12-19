@@ -33,7 +33,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       return NextResponse.json({ error: 'User is not in collaborator history' }, { status: 400 });
     }
 
-    await grantTripAccess(tripId, targetUserId);
+    if (!await grantTripAccess(tripId, targetUserId)) return new Response(null, { status: 409 });
 
     const trip = await fetchTripWithDetails(tripId);
     if (!trip) {

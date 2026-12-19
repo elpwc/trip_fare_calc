@@ -73,89 +73,42 @@ export async function getAccessibleTripIds(userId: string): Promise<string[]> {
   return [...owned.map((t) => t.id), ...shared.map((a) => a.tripId)];
 }
 
-export async function recordUserCoeditHistory(ownerUserId: string, coeditorUserId: string) {
-  if (ownerUserId === coeditorUserId) return;
-
-  try {
-    await prisma.userCoeditHistory.upsert({
-      where: {
-        ownerUserId_coeditorUserId: { ownerUserId, coeditorUserId },
-      },
-      create: { ownerUserId, coeditorUserId },
-      update: { updatedAt: new Date(), hidden: false },
+export async function grantTripAccess(tripId: string, userId: string, shareHash?: string) {
+  return prisma.$transaction(async tx => {
+    const changed = await tx.trip.updateMany({
+      where: { id: tripId, isDeleted: false, ...(shareHash && { share: { passwordHash: shareHash } }) },
+      data: { revision: { increment: 1 } },
     });
-  } catch (error) {
-    if (!isMissingTableError(error)) throw error;
-  }
-}
-
-export async function recordCollaboratorHistory(tripId: string, userId: string) {
-  await prisma.tripCollaboratorHistory.upsert({
-    where: { tripId_userId: { tripId, userId } },
-    create: { tripId, userId },
-    update: { updatedAt: new Date() },
-  });
-
-  const trip = await prisma.trip.findUnique({
-    where: { id: tripId },
-    select: { userId: true },
-  });
-
-  if (trip) {
-    await recordUserCoeditHistory(trip.userId, userId);
-  }
-}
-
-export async function grantTripAccess(tripId: string, userId: string) {
-  const trip = await prisma.trip.findUnique({
-    where: { id: tripId },
-    select: { userId: true },
-  });
-
-  if (!trip) return;
-
-  const existing = await prisma.tripAccess.findUnique({
-    where: { tripId_userId: { tripId, userId } },
-  });
-
-  if (!existing) {
-    await prisma.tripAccess.create({
-      data: { tripId, userId },
+    if (!changed.count) return false;
+    const trip = await tx.trip.findUniqueOrThrow({ where: { id: tripId }, select: { userId: true } });
+    const ownerUserId = trip.userId;
+    const coeditorUserId = userId;
+    await tx.tripAccess.upsert({
+      where: { tripId_userId: { tripId, userId } },
+      create: { tripId, userId }, update: {},
     });
-  }
-
-  await recordCollaboratorHistory(tripId, userId);
-  await addUserSelfFriendToTrip(tripId, userId);
-  await prisma.trip.update({ where: { id: tripId }, data: { revision: { increment: 1 } } });
-}
-
-async function addUserSelfFriendToTrip(tripId: string, userId: string) {
-  const selfFriend = await prisma.friend.findFirst({
-    where: { userId, isSelf: true, isDeleted: false },
+    await tx.tripCollaboratorHistory.upsert({
+      where: { tripId_userId: { tripId, userId } },
+      create: { tripId, userId }, update: { updatedAt: new Date() },
+    });
+    await tx.userCoeditHistory.upsert({
+      where: { ownerUserId_coeditorUserId: { ownerUserId, coeditorUserId } },
+      create: { ownerUserId, coeditorUserId }, update: { updatedAt: new Date(), hidden: false },
+    });
+    const self = await tx.friend.findFirst({ where: { userId, isSelf: true, isDeleted: false } });
+    if (self) {
+      const friendId = self.id;
+      const member = await tx.tripMember.findUnique({ where: { tripId_friendId: { tripId, friendId } } });
+      if (!member || member.isDeleted) {
+        await tx.tripMember.upsert({
+          where: { tripId_friendId: { tripId, friendId } },
+          create: { tripId, friendId }, update: { isDeleted: false },
+        });
+        await tx.friend.update({ where: { id: friendId }, data: { participationCount: { increment: 1 } } });
+      }
+    }
+    return true;
   });
-
-  if (!selfFriend) return;
-
-  const existingMember = await prisma.tripMember.findUnique({
-    where: {
-      tripId_friendId: {
-        tripId,
-        friendId: selfFriend.id,
-      },
-    },
-  });
-
-  if (existingMember) return;
-
-  await prisma.$transaction([
-    prisma.tripMember.create({
-      data: { tripId, friendId: selfFriend.id },
-    }),
-    prisma.friend.update({
-      where: { id: selfFriend.id },
-      data: { participationCount: { increment: 1 } },
-    }),
-  ]);
 }
 
 export async function canInviteCoeditor(ownerUserId: string, tripId: string, targetUserId: string) {
@@ -367,9 +320,7 @@ export function formatTripResponse(
 
 export async function removeCoeditorHistory(ownerUserId: string, tripId: string, targetUserId: string) {
   const ops = [
-    prisma.tripAccess.deleteMany({
-      where: { tripId, userId: targetUserId },
-    }),
+    prisma.trip.update({ where: { id: tripId }, data: { revision: { increment: 1 } } }),
     prisma.tripCollaboratorHistory.deleteMany({
       where: { tripId, userId: targetUserId },
     }),

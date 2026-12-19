@@ -95,7 +95,9 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ tripId: share.tripId, message: 'Already joined' });
     }
 
-    await grantTripAccess(share.tripId, userId);
+    if (!await grantTripAccess(share.tripId, userId, share.passwordHash)) {
+      return NextResponse.json({ error: 'Invitation expired' }, { status: 409 });
+    }
 
     const trip = await fetchTripWithDetails(share.tripId);
     if (!trip) {
