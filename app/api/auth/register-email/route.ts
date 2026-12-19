@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
-import nodemailer from 'nodemailer';
+import { sendAccountMail } from '@/lib/account-mail';
+import { Prisma } from '@prisma/client';
 import bcrypt from 'bcryptjs';
 import { getJwtSecret, getUserId } from '@/src/lib/jwt';
 import { normalizeEmail } from '@/lib/verification';
@@ -39,36 +40,7 @@ export async function POST(request: NextRequest) {
 			await prisma.emailVerification.create({ data });
 		}
 
-		const port = parseInt(process.env.EMAIL_PORT || '587', 10);
-		const secure = process.env.EMAIL_SECURE ? process.env.EMAIL_SECURE === 'true' : port === 465;
-		const transporter = nodemailer.createTransport({
-			host: process.env.EMAIL_HOST,
-			port,
-			secure,
-			auth: {
-				user: process.env.EMAIL_USER,
-				pass: process.env.EMAIL_PASS,
-			},
-			requireTLS: !secure,
-			connectionTimeout: 30000,
-			greetingTimeout: 30000,
-			socketTimeout: 30000,
-		});
-
-		const fromAddress = process.env.EMAIL_FROM?.includes('@')
-			? process.env.EMAIL_FROM
-			: `"${process.env.EMAIL_FROM || 'TripFareCalc'}" <${process.env.EMAIL_USER}>`;
-
-		await transporter.sendMail({
-			from: fromAddress,
-			to: email,
-			subject: '验证码登录 - 旅行账单计算器',
-			html: `
-        <p>您的验证码为：</p>
-        <p style="font-size: 24px; font-weight: bold;">${code}</p>
-        <p>该验证码 10 分钟内有效。</p>
-      `,
-		}).catch(async error => {
+		await sendAccountMail(email, '旅行账单计算器 · 邮箱验证', '您的验证码为 ' + code + '，10 分钟内有效。').catch(async error => {
 			if (previous) {
 				await prisma.emailVerification.updateMany({ where: { email, token }, data: {
 					token: previous.token, expiresAt: previous.expiresAt, attempts: previous.attempts,
@@ -81,7 +53,10 @@ export async function POST(request: NextRequest) {
 
 		return NextResponse.json({ message: 'Verification code sent' });
 	} catch (error) {
-		console.error('Register email error:', error);
+		if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+			return NextResponse.json({ error: 'Code recently sent' }, { status: 429 });
+		}
+		console.error('Verification email delivery failed');
 		return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
 	}
 }

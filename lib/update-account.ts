@@ -1,4 +1,6 @@
 import bcrypt from 'bcryptjs';
+import { Prisma } from '@prisma/client';
+import { sendAccountMail } from '@/lib/account-mail';
 import prisma from '@/lib/prisma';
 import { createToken, sessionUser } from '@/src/lib/jwt';
 import { normalizeEmail, validPassword, verifyCode } from '@/lib/verification';
@@ -34,8 +36,16 @@ export async function updateAccount(request: Request, passwordOnly = false) {
     });
     if (name) await tx.friend.updateMany({ where: { userId: current.id, isSelf: true, isDeleted: false }, data: { name } });
     return user;
+  }).catch(error => {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && ['P2002', 'P2025'].includes(error.code)) return null;
+    throw error;
   });
   if (!updated) return fail('Invalid verification code');
+  if (email && process.env.EMAIL_HOST) {
+    await sendAccountMail(current.email, '旅行账单计算器 · 邮箱已变更',
+      '您的账号已更换登录邮箱，原会话已失效。如非本人操作，请及时联系管理员。')
+      .catch(() => console.error('Account change notification failed'));
+  }
   const { id, createdAt } = updated;
   return Response.json({ user: { id, createdAt, name: updated.name, email: updated.email }, token: rotate ? createToken(updated) : undefined });
 }

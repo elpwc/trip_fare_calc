@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { Prisma } from '@prisma/client';
 import prisma from '@/lib/prisma';
 import bcrypt from 'bcryptjs';
 import { normalizeEmail, validPassword, verifyCode } from '@/lib/verification';
@@ -12,7 +13,7 @@ export async function POST(request: NextRequest) {
     const name = typeof input.name === 'string' ? input.name.trim() : '';
     const { password, code } = input;
 
-    if (!email || !name || !password || !code) {
+    if (!email || !name || name.length > 191 || !password || !code) {
       return NextResponse.json({ error: 'All fields required' }, { status: 400 });
     }
 
@@ -64,6 +65,9 @@ export async function POST(request: NextRequest) {
       user: { id: user.id, email: user.email, name: user.name },
     });
   } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+      return NextResponse.json({ error: 'Email already registered' }, { status: 409 });
+    }
     console.error('Register error:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
